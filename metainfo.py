@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path, PureWindowsPath
 from urllib.parse import urlsplit
 
@@ -13,6 +14,7 @@ MAX_PDF = 100 * 1024**2
 MAX_DATA = 2 * 1024**3
 PIECE = 256 * 1024
 LIMITS = dict(title=300, authors=300, abstract=4000, category=80, license=100, doi=200)
+AUDIT_SEED = re.compile(rb"https://jimoto-llm\.org/mirror-audit\.science/seed/[0-9a-f]{64}\.zip")
 
 
 def metadata(fields: dict, fallback: str) -> dict:
@@ -87,6 +89,22 @@ def read_torrent(raw: bytes):
     except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
         meta = metadata({}, fallback)
     return ti, files, meta
+
+
+def audit_web_seeds(raw: bytes, ti: lt.torrent_info) -> list[str]:
+    """検査済みの単一 ZIP だけに、BEP 19 の固定配布先を1件許可する。"""
+    if ti.num_files() != 1 or not ti.name().endswith(".zip"):
+        return []
+    body = lt.bdecode(raw)
+    # files があれば、実ファイルが1個でも BEP 19 ではディレクトリ配布になる。
+    if b"files" in body[b"info"] or ti.files().file_path(0) != ti.name():
+        return []
+    urls = body.get(b"url-list")
+    # パーサーによる正規化やパーセント復号の前のバイト列で照合する。
+    for url in urls if isinstance(urls, list) else [urls]:
+        if isinstance(url, bytes) and AUDIT_SEED.fullmatch(url):
+            return [url.decode("ascii")]
+    return []
 
 
 def read_magnet(uri: str):

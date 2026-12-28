@@ -46,6 +46,18 @@ DHT とピア交換を有効にし、対応するトラッカーも利用しま�
 再配布できるファイルだけを共有してください。受信した `.torrent` をそのまま渡す際は非公開トラッカーや個人用 URL の有無にも注意してください。
 Web 画面と MCP はどちらのモードでも端末内専用です。Web 画面には利用者別の認証がないので、信頼できる端末で使ってください。
 
+## 地元LLMのミラーをZIPで受け取る
+
+配布するスナップショットは audit.science ミラーの公開索引・集計・配布許可済みのコードのみです。論文の本文や PDF は含みません。
+
+1. [最新版の latest.torrent](https://jimoto-llm.org/mirror-audit.science/seed/latest.torrent) を保存します。
+2. 起動中の p2pXiv を停止し、`uv run --frozen --python 3.11 python p2pxiv.py --public` で起動します。
+3. [ライブラリ](http://localhost:8765/) の「論文を追加」→「.torrent」で保存したファイルを追加し、題名を押して「受信を開始」を選びます。
+4. 受信後は「転送」で題名を押すと「ZIPの保存先」が表示されます。表示は `data-public/`（`--data` 指定時はそのフォルダー）からの相対パス `objects/<infohash>/<ファイル名>.zip` です。
+
+この Web Seed は公開モードで、上記の `.torrent` に記載された地元LLMの ZIP に限り利用できます。マグネットリンクには Web Seed が引き継がれません。
+通常のピアとも送受信するため、相手に IP アドレスが見えます。配布を止めるには「一時停止」を選んでください。
+
 ## MCP から使う
 
 Streamable HTTP の接続先は `http://localhost:8765/mcp` です。

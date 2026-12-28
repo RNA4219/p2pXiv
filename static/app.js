@@ -447,14 +447,22 @@ function showPaper(paper, opener) {
   renderDetail(paper);
 }
 
+function receivedZipPath(paper) {
+  if (!paper || paper.has_pdf || paper.progress !== 1 || !['seeding', 'paused', 'ready'].includes(paper.status)) return '';
+  const name = paper.files?.length === 1 ? paper.files[0]?.name : null;
+  return typeof name === 'string' && /\.zip$/i.test(name) ? 'objects/' + paper.id + '/' + name : '';
+}
+
 function renderDetail(paper) {
   const body = $('content');
   const scroll = body.parentElement.scrollTop;
   const focus = document.activeElement.closest('#actions') ? document.activeElement.textContent : '';
+  const zipPath = receivedZipPath(paper);
   const metadata = fieldsList(
     ['状態', badge(paper)], ['分野', category(paper)],
     ['登録日', formatDate.format(new Date(paper.created))], ['ライセンス', paper.license], ['DOI', paper.doi],
     ['サイズ', paper.size ? bytes(paper.size) : '情報取得前'],
+    ['ZIPの保存先', zipPath ? create('code', '', zipPath) : null],
     ['Info hash', create('code', '', paper.id)], ['SHA-256', paper.sha256 ? create('code', '', paper.sha256) : null],
   );
   body.replaceChildren(create('h3', '', paper.title || paper.id));
@@ -647,7 +655,8 @@ function updateViews(items, info) {
   if ($('modal').open && currentPaper) {
     const p = items.find(p => p.id === currentPaper);
     const prev = previous.find(p => p.id === currentPaper);
-    if (p && (scopeChanged || p.status !== prev?.status || p.has_torrent !== prev?.has_torrent || p.has_pdf !== prev?.has_pdf)) renderDetail(p);
+    if (p && (scopeChanged || p.status !== prev?.status || p.has_torrent !== prev?.has_torrent ||
+      p.has_pdf !== prev?.has_pdf || receivedZipPath(p) !== receivedZipPath(prev))) renderDetail(p);
   }
 }
 

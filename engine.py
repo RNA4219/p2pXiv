@@ -14,7 +14,7 @@ from urllib.parse import quote
 
 import libtorrent as lt
 
-from metainfo import (MAX_META, check_files, create_pdf, identifier, read_magnet,
+from metainfo import (MAX_META, audit_web_seeds, check_files, create_pdf, identifier, read_magnet,
                       read_torrent, sha256, trackers)
 
 FLAGS = lt.torrent_flags
@@ -112,6 +112,10 @@ class Node:
         params = lt.add_torrent_params()
         if row["torrent"]:
             ti, files, meta = read_torrent(row["torrent"])
+            # 元の .torrent は保存したまま、セッションに渡す Web Seed を毎回選び直す。
+            ti.set_web_seeds([])
+            if self.public and row["uri"] is None:
+                params.url_seeds = audit_web_seeds(row["torrent"], ti)
             params.ti = ti
             hashes = ti.info_hashes()
             if key not in (str(hashes.v1), str(hashes.v2)):
@@ -130,7 +134,7 @@ class Node:
         self.links[key] = clean_magnet(hashes, name)
         self._directory(key).mkdir(exist_ok=True)
         params.save_path = str(self._directory(key))
-        # .torrent 内の Web seed、magnet 内の任意ピアや外部URLを自動では開かない。
+        # 明示設定した配布先だけを使い、magnet の ws や任意ピアも引き継がない。
         params.flags = ((params.flags | FLAGS.override_web_seeds | FLAGS.override_trackers
                          | FLAGS.disable_lsd | FLAGS.paused) & ~FLAGS.auto_managed)
         if not self.public:
