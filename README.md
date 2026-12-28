@@ -48,9 +48,14 @@ Web 画面と MCP はどちらのモードでも端末内専用です。Web 画�
 
 ## 地元LLMのミラーをZIPで受け取る
 
-配布するスナップショットは audit.science ミラーの公開索引・集計・配布許可済みのコードのみです。論文の本文や PDF は含みません。
+| 配布元 | 収録内容 | 最新の torrent |
+|---|---|---|
+| [Audit Science ミラー](https://jimoto-llm.org/mirror-audit.science/seed/) | 公開索引・集計・オフライン閲覧コード | [Audit Science を取得](https://jimoto-llm.org/mirror-audit.science/seed/latest.torrent) |
+| [Human-Slop-Papers](https://jimoto-llm.org/mirror-audit.science/seed/human-slop-papers/) | AI 論文・実装の検証事例、再現用コード、形式証明、ライセンス | [Human-Slop-Papers を取得](https://jimoto-llm.org/mirror-audit.science/seed/human-slop-papers/latest.torrent) |
 
-1. [最新版の latest.torrent](https://jimoto-llm.org/mirror-audit.science/seed/latest.torrent) を保存します。
+Human-Slop-Papers は [GitHub の main](https://github.com/King-of-Jimoto/Human-Slop-Papers) を約5分ごとに確認し、更新時に新しい ZIP と torrent を公開します。既存の torrent は取得した版のままです。新版は上のリンクから追加してください。[関連ツール・論文と公開実装](https://jimoto-llm.org/mirror-audit.science/seed/human-slop-papers/#resources) も参照できます。再現コードは自動実行されません。外部データや依存関係は各事例の手順に従ってください。
+
+1. 上の表から受け取りたい資料の torrent を保存します。
 2. 起動中の p2pXiv を停止し、`uv run --frozen --python 3.11 python p2pxiv.py --public` で起動します。
 3. [ライブラリ](http://localhost:8765/) の「論文を追加」→「.torrent」で保存したファイルを追加し、題名を押して「受信を開始」を選びます。
 4. 受信後は「転送」で題名を押すと「ZIPの保存先」が表示されます。表示は `data-public/`（`--data` 指定時はそのフォルダー）からの相対パス `objects/<infohash>/<ファイル名>.zip` です。
