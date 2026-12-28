@@ -4,6 +4,55 @@
   // API が返す原文をキーにする。各配列の順序は languages と共通。
   const languages = ['en', 'zh', 'ko', 'es', 'fr'];
   const messages = new Map([
+    ["保存したZIPが見つかりません。", [
+      "The saved ZIP is missing.",
+      "找不到已保存的 ZIP。",
+      "저장된 ZIP 파일을 찾을 수 없습니다.",
+      "No se encuentra el ZIP guardado.",
+      "Le ZIP enregistré est introuvable.",
+    ]],
+    ["ZIPのSHA-256が一致しません。配布を停止しました。", [
+      "The ZIP’s SHA-256 does not match. Sharing has stopped.",
+      "ZIP 的 SHA-256 不一致，已停止共享。",
+      "ZIP의 SHA-256이 일치하지 않아 공유를 중지했습니다.",
+      "El SHA-256 del ZIP no coincide. Se ha detenido la distribución.",
+      "Le SHA-256 du ZIP ne correspond pas. Le partage a été arrêté.",
+    ]],
+    ["ZIPを読み取れません。保存先を確認してください。", [
+      "Cannot read the ZIP. Check the save location.",
+      "无法读取 ZIP。请检查保存位置。",
+      "ZIP을 읽을 수 없습니다. 저장 위치를 확인하세요.",
+      "No se puede leer el ZIP. Comprueba la carpeta de destino.",
+      "Impossible de lire le ZIP. Vérifiez le dossier de destination.",
+    ]],
+    ["保存先の空き容量が不足しています。他の受信を一時停止するか、空き容量を増やしてください。", [
+      "Not enough disk space. Pause other downloads or free up space.",
+      "保存位置的可用空间不足。请暂停其他下载或释放空间。",
+      "저장 공간이 부족합니다. 다른 다운로드를 일시 정지하거나 여유 공간을 확보하세요.",
+      "No hay suficiente espacio en disco. Pausa otras descargas o libera espacio.",
+      "Espace disque insuffisant. Mettez d’autres téléchargements en pause ou libérez de l’espace.",
+    ]],
+    ["保存先の空き容量を確認できません。", [
+      "Unable to check free space at the save location.",
+      "无法检查保存位置的可用空间。",
+      "저장 위치의 여유 공간을 확인할 수 없습니다.",
+      "No se puede comprobar el espacio libre en la carpeta de destino.",
+      "Impossible de vérifier l’espace libre dans le dossier de destination.",
+    ]],
+    ["転送状態が変わりました。一覧を更新してください。", [
+      "Transfer status changed. Refresh the list.",
+      "传输状态已更改。请刷新列表。",
+      "전송 상태가 변경되었습니다. 목록을 새로 고치세요.",
+      "El estado de la transferencia ha cambiado. Actualiza la lista.",
+      "L’état du transfert a changé. Actualisez la liste.",
+    ]],
+    ["配布範囲が変わりました。一覧を更新してください。", [
+      "Sharing scope changed. Refresh the list.",
+      "分享范围已更改。请刷新列表。",
+      "배포 범위가 변경되었습니다. 목록을 새로 고치세요.",
+      "El alcance del intercambio ha cambiado. Actualiza la lista.",
+      "La portée du partage a changé. Actualisez la liste.",
+    ]],
     ["論文 ID を確認してください。", [
       "Check the paper ID.",
       "请检查论文 ID。",

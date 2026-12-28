@@ -42,13 +42,13 @@ async def exercise(session, node):
     assert (await call("pause_transfer", id=key))["status"] == "paused"
 
 
-async def run_live(node):
+async def run_live(node, *, read_only=False):
     token = secrets.token_urlsafe(32)
     with socket.socket() as sock:
         # bind 済みのソケットを引き渡し、空きポートの再取得による競合を防ぐ。
         sock.bind(("127.0.0.1", 0))
         host, port = sock.getsockname()
-        app = create_app(node, token)
+        app = create_app(node, token, mcp_read_only=read_only)
         server = uvicorn.Server(uvicorn.Config(
             app, host=host, port=port, proxy_headers=False, access_log=False, log_config=None,
         ))
@@ -66,7 +66,16 @@ async def run_live(node):
                     streamable_http_client(url, http_client=client) as (reader, writer, _),
                     ClientSession(reader, writer) as session,
                 ):
-                    await exercise(session, node)
+                    if read_only:
+                        await session.initialize()
+                        assert {tool.name for tool in (await session.list_tools()).tools} == {
+                            "node_status", "search_papers", "get_paper", "read_pdf_text",
+                        }
+                        status = (await session.call_tool("node_status", {})).structuredContent
+                        assert status["storage"]["free"] >= 0
+                        assert status["storage"]["reserved"] == 0
+                    else:
+                        await exercise(session, node)
         finally:
             server.should_exit = True
             await asyncio.wait_for(task, timeout=5)
@@ -76,3 +85,4 @@ def test_mcp_live(tmp_path):
     with closing(Node(tmp_path, port=0, public=False)) as node:
         shutil.copyfile(SAMPLE, tmp_path / "inbox" / SAMPLE.name)
         asyncio.run(run_live(node))
+        asyncio.run(run_live(node, read_only=True))

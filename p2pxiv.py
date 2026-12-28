@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import secrets
+import stat
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -13,19 +14,43 @@ from cli_i18n import MESSAGES
 from engine import Node
 
 HERE = Path(__file__).resolve().parent
+MAX_TOKEN_BYTES = 4096
+
+
+def _check_token_file(info, msg):
+    reparse = getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    if not stat.S_ISREG(info.st_mode) or reparse or info.st_nlink != 1:
+        raise ValueError(msg["token_link"])
+    if os.name == "posix" and (info.st_uid != os.geteuid() or info.st_mode & 0o077):
+        raise ValueError(msg["token_permissions"])
 
 
 def token_for(root, *, lang="ja"):
     path = root / "mcp.token"
-    if path.is_symlink():
-        raise ValueError(MESSAGES[lang]["token_link"])
-    if not path.exists():
-        with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as f:
-            f.write(secrets.token_urlsafe(32))
-    value = path.read_text(encoding="ascii").strip()
-    if len(value) < 32:
-        raise ValueError(MESSAGES[lang]["bad_token"])
-    return value
+    msg = MESSAGES[lang]
+    flags = getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            with os.fdopen(os.open(path, flags | os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as f:
+                info = os.fstat(f.fileno())
+                _check_token_file(info, msg)
+                f.write(secrets.token_urlsafe(32).encode("ascii"))
+        _check_token_file(info, msg)
+        # 検査したファイルと同じことを確認し、そのハンドルからだけ読み込む。
+        with os.fdopen(os.open(path, flags | os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)), "rb") as f:
+            opened = os.fstat(f.fileno())
+            _check_token_file(opened, msg)
+            if not os.path.samestat(info, opened):
+                raise ValueError(msg["token_link"])
+            raw = f.read(MAX_TOKEN_BYTES + 1)
+    except OSError:
+        raise ValueError(msg["token_permissions"]) from None
+    value = raw.removesuffix(b"\n").removesuffix(b"\r")
+    if len(raw) > MAX_TOKEN_BYTES or len(value) < 32 or not all(33 <= c <= 126 for c in value):
+        raise ValueError(msg["bad_token"])
+    return value.decode("ascii")
 
 
 @contextmanager
@@ -73,6 +98,7 @@ def main():
     options.add_argument("--peer", action="append", default=[], metavar="IP:PORT", help=msg["peer"])
     options.add_argument("--public", action="store_true", help=msg["public"])
     options.add_argument("--empty", action="store_true", help=msg["empty"])
+    options.add_argument("--mcp-read-only", action="store_true", help=msg["mcp_read_only"])
     args = parser.parse_args()
     if not 1 <= args.port <= 65535 or not 0 <= args.bt_port <= 65535:
         parser.error(msg["bad_port"])
@@ -92,7 +118,10 @@ def main():
             mode_file.write_text(mode, encoding="ascii")
         if mode_file.read_text(encoding="ascii") != mode:
             parser.error(msg["wrong_mode"])
-        token = token_for(root, lang=args.lang)
+        try:
+            token = token_for(root, lang=args.lang)
+        except ValueError as exc:
+            parser.error(str(exc))
         new = not (root / "library.sqlite3").exists()
         node = Node(root, args.bt_port, args.public, peers)
         try:
@@ -101,7 +130,8 @@ def main():
             if not node.status()["port"]:
                 raise SystemExit(msg["listen"])
             print(f"p2pXiv  http://localhost:{args.port}/  MCP /mcp  ({msg[mode + '_mode']})", flush=True)
-            uvicorn.run(create_app(node, token, lang=args.lang), host="127.0.0.1", port=args.port,
+            app = create_app(node, token, lang=args.lang, mcp_read_only=args.mcp_read_only)
+            uvicorn.run(app, host="127.0.0.1", port=args.port,
                         proxy_headers=False, access_log=False, log_level="warning")
         finally:
             node.close()

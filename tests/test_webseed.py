@@ -1,12 +1,16 @@
 """実際の libtorrent で登録先だけを検査し、転送や外部接続は行わない。"""
 import hashlib
+import io
+import json
+import time
+import zipfile
 from contextlib import closing
 
 import libtorrent as lt
 import pytest
 
 import engine
-from metainfo import audit_web_seeds, read_torrent
+from metainfo import archive_digest, audit_web_seeds, read_torrent
 
 
 BASE = b"https://jimoto-llm.org/mirror-audit.science/seed/"
@@ -67,3 +71,84 @@ def test_single_zip_and_bep19_string():
     assert audit_web_seeds(raw, read_torrent(raw)[0]) == [URL.decode()]
     for raw in (torrent(URL, multi=True), torrent(URL, name=b"paper.pdf")):
         assert not audit_web_seeds(raw, read_torrent(raw)[0])
+
+
+def test_archive_identity_requires_both_names_to_match():
+    name = DIGEST.decode() + ".zip"
+    assert archive_digest([URL.decode()], name) == DIGEST.decode()
+    assert not archive_digest([URL.decode()], "snapshot.zip")
+    assert not archive_digest([URL.decode()], "a" * 64 + ".zip")
+    assert not archive_digest([], name)
+
+
+def sample_archive(root, edition, *, mismatch=False):
+    # 既に手元に届いた ZIP を用意。外部のピア・Web Seed には接続しない。
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("edition.txt", edition)
+    data = buf.getvalue()
+    digest = "0" * 64 if mismatch else hashlib.sha256(data).hexdigest()
+    name = digest + ".zip"
+    info = {b"name": name.encode(), b"length": len(data), b"piece length": 16384,
+            b"pieces": hashlib.sha1(data, usedforsecurity=False).digest()}
+    raw = lt.bencode({b"info": info, b"url-list": BASE + name.encode(),
+                      b"p2pxiv": json.dumps({"title": "Archive sample " + edition}).encode()})
+    key = str(lt.torrent_info(raw).info_hashes().v1)
+    path = root / "objects" / key / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return key, path, raw
+
+
+def wait_archive(node, key, result):
+    deadline = time.monotonic() + 12
+    while time.monotonic() < deadline:
+        item = node.get(key)
+        if item["archive"]["result"] == result:
+            return item
+        time.sleep(.08)
+    pytest.fail(f"archive {item['archive']['result']} / {item['status']} / {item['error']}")
+
+
+def test_archive_versions_and_restart(tmp_path):
+    a, first, raw_a = sample_archive(tmp_path, "A")
+    b, second, raw_b = sample_archive(tmp_path, "B")
+    original = first.read_bytes()
+    with closing(engine.Node(tmp_path)) as node:
+        assert node.add(raw_a)["archive"]["result"] == "pending"
+        node.action(a, "start")
+        node.add(raw_b, start=True)
+        before = wait_archive(node, a, "verified")
+        assert before["sha256"] == first.stem and before["archive"]["saved_at"]
+        wait_archive(node, b, "verified")
+        node.action(b, "pause")
+        assert {p["id"] for p in node.search()} == {a, b}
+        assert first.read_bytes() == original and node.torrent(a) == raw_a
+    first.write_bytes(b"x" * len(original))
+    second.unlink()
+    with closing(engine.Node(tmp_path)) as node:
+        changed = wait_archive(node, a, "mismatch")
+        missing = wait_archive(node, b, "missing")
+        assert changed["status"] == missing["status"] == "error"
+        assert not changed["sha256"] and not missing["sha256"]
+        assert changed["archive"]["saved_at"] == before["archive"]["saved_at"]
+        assert changed["archive"]["checked_at"] > before["archive"]["checked_at"]
+        assert not node._row(a)["active"] and not node._row(b)["active"]
+        with pytest.raises(ValueError, match="SHA-256"):
+            node.action(a, "start")
+        first.write_bytes(original)
+        assert node.recheck_archive(a)["archive"]["result"] == "checking"
+        restored = wait_archive(node, a, "verified")
+        assert restored["status"] == "paused" and restored["sha256"] == first.stem
+        assert restored["archive"]["saved_at"] == before["archive"]["saved_at"]
+        assert not second.exists()
+
+
+def test_archive_rejects_wrong_hash_at_completion(tmp_path):
+    key, path, raw = sample_archive(tmp_path, "bad", mismatch=True)
+    with closing(engine.Node(tmp_path)) as node:
+        node.add(raw, start=True)
+        item = wait_archive(node, key, "mismatch")
+        assert item["status"] == "error" and item["archive"]["saved_at"] is None
+        assert not item["sha256"] and path.exists()
+        assert not node._row(key)["verified"] and not node._row(key)["active"]
