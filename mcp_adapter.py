@@ -9,6 +9,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field, StrictBool
 from pypdf import PdfReader
 
+from case_catalog import search_cases as native_search
 from cli_i18n import MESSAGES
 from metainfo import MAX_PDF
 
@@ -61,6 +62,21 @@ def make_mcp(commands: "Commands", *, lang: str = "ja") -> FastMCP:
     @server.tool(annotations=read, description=msg["get_paper"])
     async def get_paper(id: str) -> dict[str, Any]:
         return await commands.run(commands.paper, node.get, id)
+
+    @server.tool(annotations=read, description=msg["search_cases"])
+    async def search_cases(
+        id: str, q: Annotated[str, Field(max_length=500)] = "",
+        repro_kind: Annotated[str, Field(max_length=32)] = "",
+        status: Annotated[str, Field(max_length=32)] = "",
+        limit: Annotated[int, Field(ge=1, le=100)] = 20,
+        offset: Annotated[int, Field(ge=0, le=1000000)] = 0,
+    ) -> dict[str, Any]:
+        return await commands.run(commands.paper, lambda key: native_search(
+            node, key, q, repro_kind, status, limit, offset), id)
+
+    @server.tool(annotations=read, description=msg["compare_cases"])
+    async def compare_cases(id: str, new_id: str) -> dict[str, Any]:
+        return await commands.run(commands.compare_cases, id, new_id)
 
     @server.tool(annotations=add, description=msg["publish_pdf"])
     async def publish_pdf(

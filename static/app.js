@@ -520,7 +520,7 @@ function receivedZipPath(paper) {
 function renderDetail(paper) {
   const body = $('content');
   const scroll = body.parentElement.scrollTop;
-  const filesExpanded = body.querySelector('details')?.open;
+  const filesExpanded = body.querySelector(':scope > details')?.open;
   const focus = document.activeElement.closest('#actions') ? document.activeElement.textContent : '';
   const zipPath = receivedZipPath(paper);
   const metadata = fieldsList(
@@ -534,6 +534,7 @@ function renderDetail(paper) {
   if (paper.authors) body.append(create('p', 'authors', paper.authors));
   if (paper.abstract) body.append(create('p', '', paper.abstract));
   body.append(metadata);
+  window.renderCaseUpdates(body, paper);
   if (Array.isArray(paper.files) && paper.files.length) {
     const files = create('details');
     files.open = Boolean(filesExpanded);

@@ -84,6 +84,24 @@ Human-Slop-Papers は [GitHub の main](https://github.com/King-of-Jimoto/Human-
 この Web Seed は公開モードで、上記の `.torrent` に記載された地元LLMの ZIP に限り利用できます。マグネットリンクには Web Seed が引き継がれません。
 通常のピアとも送受信するため、相手に IP アドレスが見えます。配布を止めるには「一時停止」を選んでください。
 
+## Human-Slop-Papers を検索して更新を確認する
+
+[事例の配布ページ](https://jimoto-llm.org/mirror-audit.science/seed/human-slop-papers/ja/#resources) で再現方法と報告状況を絞り込めます。事例名の機械翻訳には誤りがあり得ます。判断するときは各事例の原文を確認してください。
+
+受信済みの ZIP を検索・比較するには、p2pXiv のルートで次のコマンドを実行します。CMake 3.22 以降、Ninja、C と C++17 のコンパイラーが必要です。初回の設定時に zlib と nlohmann/json を取得して SHA-256 を確認します。
+
+```sh
+cmake -S native -B native/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build native/build
+ctest --test-dir native/build --output-on-failure
+```
+
+1. MCP の `search_papers` で `Human-Slop-Papers` を探し、受信を完了した版の `id` を使います。
+2. `search_cases` に `{"id":"<受信した版のID>","repro_kind":"torch-cpu","status":"upstream-reported"}` を渡すと、CPU 版 PyTorch で再現でき、開発元に報告済みの事例を返します。`q` は原文の題名・フォルダー名・分類・出典 URL・再現方法・報告状況を検索します。結果の `case_url` は収録時のコミットを指します。
+3. 手元に2版あれば `compare_cases` の `id` に基準の版、`new_id` に比較先を指定します。画面でも受信した事例集の詳細から比較できます。両ツールは ZIP 内のコードを実行せず、検索語やファイルを外部に送りません。
+
+公開モードの詳細画面で更新を確認すると、地元LLMから比較用の目録だけを取得します。結果は最大5分間再利用します。新版の取得は利用者が選びます。比較の単位は事例フォルダーで、名称変更は削除と追加になります。項目と収録ファイルの変更検知に CRC32 を使い、受信 ZIP はファイル名に含まれる SHA-256 と照合します。出所の確認には配布ページの SHA-256 も参照してください。
+
 ## MCP から使う
 
 Streamable HTTP の接続先は `http://localhost:8765/mcp` です。
@@ -101,6 +119,7 @@ $env:P2PXIV_MCP_TOKEN = (Get-Content -Raw -LiteralPath .\data\mcp.token).Trim()
 |---|---|
 | 接続状況を確認 | `node_status` |
 | 検索、詳細の確認 | `search_papers`、`get_paper` |
+| 受信済みの事例を検索、2版を比較 | `search_cases`、`compare_cases` |
 | PDF 登録、受信の準備 | `publish_pdf`、`import_torrent`、`import_magnet` |
 | 転送の開始、一時停止 | `start_transfer`、`pause_transfer` |
 | torrent を保存 | `export_torrent` |

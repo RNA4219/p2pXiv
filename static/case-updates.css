@@ -1,0 +1,22 @@
+.case-updates {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-md);
+  border-block: 1px solid var(--line); padding-block: var(--space-lg);
+}
+.case-updates h4 { margin: 0; font-size: 1rem }
+.case-updates .btn { white-space: normal; justify-self: start; max-width: 100% }
+.case-updates select {
+  min-width: 0; width: 100%; min-height: var(--hit); margin-top: var(--space-xs);
+  background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding-inline: var(--space-sm); text-overflow: ellipsis;
+}
+.case-updates label { font-weight: 600 }
+.case-updates label select { font-weight: 400 }
+.case-updates label:not(:first-child) { border-top: 1px solid var(--line); padding-top: var(--space-md) }
+.case-result:empty { display: none }
+.case-result { background: var(--ivory); padding: var(--space-md); border-radius: var(--radius) }
+.case-result h5 { margin: 0 0 var(--space-sm); font-size: var(--small) }
+.case-result details { border-bottom: 1px solid var(--line) }
+.case-result ul { padding-inline-start: var(--space-xl); margin-block: 0 var(--space-md) }
+.case-result p + p, .case-result details + p { margin-top: var(--space-xs) }
+.case-links { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-lg); margin-top: var(--space-md) }
+.case-links a { color: var(--deep); text-decoration: underline; text-underline-offset: .2em }

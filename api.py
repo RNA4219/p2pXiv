@@ -18,6 +18,7 @@ from starlette.datastructures import Headers, UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.routing import Route
 
+import case_catalog
 from mcp_adapter import make_mcp
 from metainfo import LIMITS, MAX_META, MAX_PDF, validate_name
 
@@ -78,6 +79,7 @@ def _inbox(root: Path, name: str, suffix: str) -> BinaryIO:
 class Commands:
     def __init__(self, node: "Node"):
         self.node = node
+        self.updates = case_catalog.Updates()
 
     async def run(self, operation, *args):
         """libtorrent・ファイル処理は HTTP のイベントループ外で実行する。"""
@@ -99,6 +101,9 @@ class Commands:
 
     def paper(self, operation, paper_id: str, *args):
         return operation(_id(paper_id), *args)
+
+    def compare_cases(self, paper_id: str, other_id: str):
+        return case_catalog.compare_cases(self.node, _id(paper_id), _id(other_id))
 
     def publish(self, name: str, meta: dict, start: bool, upload: BinaryIO | None = None):
         name = _filename(name, ".pdf")
@@ -257,6 +262,14 @@ def create_app(node: "Node", token: str, *, lang: str = "ja") -> FastAPI:
     @app.get("/api/papers/{id}")
     async def paper(id: str):
         return await commands.run(commands.paper, node.get, id)
+
+    @app.post("/api/papers/{id}/case-diff/{new_id}")
+    async def case_diff(id: str, new_id: str):
+        return await commands.run(commands.compare_cases, id, new_id)
+
+    @app.post("/api/papers/{id}/case-updates")
+    async def case_updates(id: str):
+        return await commands.run(commands.updates.check, node, _id(id))
 
     @app.get("/api/papers/{id}/pdf")
     async def pdf(id: str):

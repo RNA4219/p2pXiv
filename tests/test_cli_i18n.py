@@ -72,7 +72,7 @@ def test_mcp_localizes_only_instructions_and_descriptions():
                        clientInfo={"name": "test", "version": "1"})
             assert init["instructions"] == MESSAGES[lang]["instructions"]
             tools = rpc("tools/list")["tools"]
-            assert len(tools) == 10
+            assert len(tools) == 12
             for tool in tools:
                 assert tool.pop("description") == MESSAGES[lang][tool["name"]]
             if baseline is None:
