@@ -1,16 +1,43 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const statusNames = {
-  seeding: '配布中', downloading: '受信中', paused: '一時停止', checking: '検証中',
-  metadata: '情報取得中', ready: '待機中', error: 'エラー',
-};
+const messages = window.P2PXIV_MESSAGES;
+const languages = ['ja', 'en', 'zh', 'ko', 'es', 'fr'];
+const statusKeys = ['seeding', 'downloading', 'paused', 'checking', 'metadata', 'ready', 'error'];
+const languageKey = 'p2pXiv.lang';
+let lang;
+let formatDate;
+let collator;
+
+function initialLanguage() {
+  let stored;
+  try { stored = localStorage.getItem(languageKey); } catch { /* 保存できない場合はブラウザー設定を使う。 */ }
+  const candidates = [new URL(location.href).searchParams.get('lang'), stored, ...(navigator.languages || []), navigator.language];
+  return candidates.map(code => code?.toLowerCase().split('-')[0])
+    .find(code => languages.includes(code) && messages[code]) || 'ja';
+}
+
+function t(key, values = {}) {
+  const template = messages[lang]?.[key] ?? messages.ja[key] ?? key;
+  return template.replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ''));
+}
+
+function localize(root) {
+  for (const node of root.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
+  for (const node of root.querySelectorAll('[data-label]')) node.setAttribute('aria-label', t(node.dataset.label));
+  for (const node of root.querySelectorAll('[data-placeholder]')) node.placeholder = t(node.dataset.placeholder);
+}
+
+const numeric = n => n.toLocaleString(lang);
+const serverError = message => window.translateP2pError?.(message, lang) || message;
 const fields = new Map([['ネットワーク', 'network'], ['情報科学', 'computer'], ['電子出版', 'books']]);
 const active = paper => ['seeding', 'downloading', 'checking', 'metadata'].includes(paper.status);
 const category = paper => paper.category || '未分類';
 const paperPath = paper => '/api/papers/' + encodeURIComponent(paper.id);
-const formatDate = new Intl.DateTimeFormat('ja-JP', {year: 'numeric', month: '2-digit', day: '2-digit'});
-const collator = new Intl.Collator('ja', {numeric: true});
+function fieldLabel(name) {
+  if (name === '未分類') return t('uncategorized');
+  return fields.has(name) ? t(fields.get(name)) : name;
+}
 const state = {items: [], info: null, category: '', statuses: new Set(), query: '', loaded: false};
 let transferPage = false;
 let dialogOpener = null;
@@ -56,7 +83,7 @@ function downloadLink(paper, file, label) {
   if (file === 'pdf') {
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    link.title = 'PDFを新しいタブで開く';
+    link.title = t('newPdfTab');
   } else link.download = '';
   return link;
 }
@@ -65,16 +92,16 @@ function bytes(n) {
   if (!Number.isFinite(n) || n < 0) return '—';
   const unit = Math.min(4, Math.max(0, Math.floor(Math.log(n || 1) / Math.log(1024))));
   const value = n / (1024 ** unit);
-  return value.toLocaleString('ja-JP', {maximumFractionDigits: value < 10 ? 1 : 0}) +
+  return value.toLocaleString(lang, {maximumFractionDigits: value < 10 ? 1 : 0}) +
     ' ' + ['B', 'KiB', 'MiB', 'GiB', 'TiB'][unit];
 }
 
 function rates(info) {
-  return info.peers + ' ピア　↓ ' + bytes(info.down) + '/s　↑ ' + bytes(info.up) + '/s';
+  return t('peers', {count: numeric(info.peers)}) + '　↓ ' + bytes(info.down) + '/s　↑ ' + bytes(info.up) + '/s';
 }
 
 function badge(paper) {
-  return create('span', 'badge ' + paper.status, statusNames[paper.status]);
+  return create('span', 'badge ' + paper.status, t(paper.status));
 }
 
 // 数式から面を奥の列から順に描いて、山の向こう側の格子を隠す。
@@ -146,10 +173,19 @@ function cover(paper) {
   return holder;
 }
 
-function errorText(error) {
-  return error instanceof ApiError ? error.message : '接続できませんでした。p2pXivの起動状態を確認してください。';
+// 画面には翻訳後の文言だけを表示し、言語変更用に元のキーかサーバー応答を保持する。
+class ApiError extends Error {
+  constructor(key, detail = '') {
+    super(detail || key);
+    this.key = key;
+    this.detail = detail;
+  }
 }
-class ApiError extends Error {}
+
+function messageText(message) {
+  if (message instanceof ApiError) return message.detail ? serverError(message.detail) : t(message.key);
+  return message ? t(message) : '';
+}
 
 async function request(url, method = 'GET', body) {
   const response = await fetch(url, {
@@ -160,31 +196,31 @@ async function request(url, method = 'GET', body) {
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = data?.detail;
-    if (response.status < 500 && typeof detail === 'string') throw new ApiError(detail.slice(0, 500));
-    throw new ApiError('処理できませんでした。接続を確認して一覧を更新してください。');
+    if (response.status < 500 && typeof detail === 'string') throw new ApiError(null, detail.slice(0, 500));
+    throw new ApiError('requestError');
   }
-  if (!data || typeof data !== 'object') throw new ApiError('応答を読み取れません。p2pXivの設定を確認してください。');
+  if (!data || typeof data !== 'object') throw new ApiError('responseError');
   return data;
 }
 
 function validPaper(paper) {
   return paper && typeof paper.id === 'string' && /^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$/.test(paper.id)
-    && typeof paper.title === 'string' && typeof paper.status === 'string' && Object.hasOwn(statusNames, paper.status)
+    && typeof paper.title === 'string' && typeof paper.status === 'string' && statusKeys.includes(paper.status)
     && typeof paper.has_pdf === 'boolean' && typeof paper.has_torrent === 'boolean'
     && typeof paper.magnet === 'string' && Number.isFinite(paper.progress)
     && paper.progress >= 0 && paper.progress <= 1 && Number.isFinite(Date.parse(paper.created));
 }
 
 function networkLabel() {
-  if (!state.info) return '接続情報を取得できません';
-  return state.info.network === 'public' ? '公開ネットワーク' : '端末内のみ';
+  if (!state.info) return t('networkUnavailable');
+  return state.info.network === 'public' ? t('publicNetwork') : t('localNetwork');
 }
 
 function transferHint() {
   const scope = state.info?.network === 'public'
-    ? '公開ネットワークでピアにIPアドレスが伝わります。'
-    : state.info ? '現在の接続範囲はこの端末内です。' : '開始前にネットワークの設定を確認してください。';
-  return scope + '受信中も取得済みの部分を配布します。共有が許可された資料だけを扱ってください。';
+    ? t('publicHint')
+    : state.info ? t('localHint') : t('unknownHint');
+  return scope + (lang === 'ja' ? '' : ' ') + t('shareHint');
 }
 
 function filters() {
@@ -199,18 +235,18 @@ function filters() {
   if (!categories.has(state.category)) state.category = '';
   $('categories').replaceChildren();
   for (const name of ['', ...names]) {
-    const node = button(name || 'すべて', 'category', name ? fields.get(name) || 'pdf' : 'grid', () => {
+    const node = button(name ? fieldLabel(name) : t('all'), 'category', name ? fields.get(name) || 'pdf' : 'grid', () => {
       state.category = name;
       for (const control of $('categories').children) control.setAttribute('aria-pressed', control === node);
       render();
     });
     node.setAttribute('aria-pressed', name === state.category);
     node.dataset.key = name;
-    node.append(create('span', 'amount', name ? categories.get(name) : state.items.length));
+    node.append(create('span', 'amount', numeric(name ? categories.get(name) : state.items.length)));
     $('categories').append(node);
   }
   $('statuses').replaceChildren();
-  for (const [value, label] of Object.entries(statusNames)) {
+  for (const value of statusKeys) {
     if (!statuses.has(value) && !state.statuses.has(value) && !['seeding', 'downloading', 'paused'].includes(value)) continue;
     const row = create('label', 'check');
     const box = create('input');
@@ -222,7 +258,7 @@ function filters() {
       else state.statuses.delete(value);
       render();
     });
-    row.append(box, label, create('span', 'amount', statuses.get(value) || 0));
+    row.append(box, t(value), create('span', 'amount', numeric(statuses.get(value) || 0)));
     $('statuses').append(row);
   }
 }
@@ -245,7 +281,7 @@ function dialogTrigger(node) {
 
 function control(paper, fromDialog) {
   const running = active(paper);
-  const label = running ? '一時停止' : paper.progress === 1 ? '配布を開始' : '受信を開始';
+  const label = t(running ? 'pause' : paper.progress === 1 ? 'startSeed' : 'startDownload');
   const btn = button(label, fromDialog ? 'btn primary' : 'btn', running ? 'pause' : 'play', () => {
     if (!fromDialog && !running && state.info?.network !== 'local') {
       showPaper(paper, btn);
@@ -263,11 +299,11 @@ function renderPaper(paper) {
   article.dataset.id = paper.id;
   const main = create('div', 'details');
   const line = create('div', 'byline');
-  line.append(create('span', 'field', category(paper)), formatDate.format(new Date(paper.created)));
+  line.append(create('span', 'field', fieldLabel(category(paper))), formatDate.format(new Date(paper.created)));
   if (paper.size) line.append(create('span', '', bytes(paper.size)));
   const heading = create('h3');
   const title = dialogTrigger(button(paper.title || paper.id, 'title', '', () => showPaper(paper, title)));
-  title.title = '論文の詳細と共有方法を表示';
+  title.title = t('showDetails');
   heading.append(title);
   main.append(line, heading);
   if (paper.authors) main.append(create('p', 'authors', paper.authors));
@@ -276,17 +312,17 @@ function renderPaper(paper) {
     const progress = create('progress');
     progress.max = 1;
     if (paper.status !== 'metadata') progress.value = paper.progress;
-    progress.setAttribute('aria-label', '受信の進捗');
-    const percent = paper.status === 'metadata' ? '情報取得中' : Math.round(paper.progress * 100) + '%';
+    progress.setAttribute('aria-label', t('progress'));
+    const percent = paper.status === 'metadata' ? t('metadata') : paper.progress.toLocaleString(lang, {style: 'percent'});
     main.append(create('p', 'rate', percent + '　' + rates(paper)), progress);
   }
-  if (paper.error) main.append(create('p', 'failure', paper.error));
+  if (paper.error) main.append(create('p', 'failure', serverError(paper.error)));
   const actions = create('div', 'controls');
   actions.append(badge(paper));
   if (transferPage) actions.append(control(paper, false));
   else if (paper.has_pdf) actions.append(downloadLink(paper, 'pdf', 'PDF'));
   else {
-    const more = dialogTrigger(button('詳細', 'btn', 'next', () => showPaper(paper, more)));
+    const more = dialogTrigger(button(t('details'), 'btn', 'next', () => showPaper(paper, more)));
     actions.append(more);
   }
   article.append(cover(paper), main, actions);
@@ -294,7 +330,7 @@ function renderPaper(paper) {
 }
 
 function normalize(text) {
-  return text.normalize('NFKC').toLocaleLowerCase('ja');
+  return text.normalize('NFKC').toLocaleLowerCase(lang);
 }
 
 function render() {
@@ -304,7 +340,7 @@ function render() {
     if (transferPage) return true;
     if (state.category && category(p) !== state.category) return false;
     if (state.statuses.size && !state.statuses.has(p.status)) return false;
-    const haystack = normalize([p.title, p.authors, p.abstract, category(p), p.doi, p.id, p.license].join(' '));
+    const haystack = normalize([p.title, p.authors, p.abstract, category(p), fieldLabel(category(p)), p.doi, p.id, p.license].join(' '));
     return words.every(word => haystack.includes(word));
   });
   const order = $('order').value;
@@ -313,19 +349,19 @@ function render() {
     if (order === 'size') return b.size - a.size;
     return (Date.parse(b.created) - Date.parse(a.created)) * (order === 'oldest' ? -1 : 1);
   });
-  $('listTitle').textContent = transferPage ? '転送一覧' : state.query ? '検索結果' : state.category || (state.statuses.size ? '絞り込み結果' : 'すべての論文');
-  const count = results.length + '件';
+  $('listTitle').textContent = transferPage ? t('transferList') : state.query ? t('searchResults') : fieldLabel(state.category) || (state.statuses.size ? t('filteredResults') : t('allPapers'));
+  const count = t('count', {count: numeric(results.length)});
   if ($('count').textContent !== count) $('count').textContent = count;
   if (!results.length) {
     const empty = create('div', 'empty');
     if (state.items.length) {
-      empty.append(create('p', '', '条件に一致する論文がありません。'), button('絞り込みを解除', 'btn', '', () => {
+      empty.append(create('p', '', t('noResults')), button(t('clearFilters'), 'btn', '', () => {
         clearFilters();
         $('query').focus();
       }));
     } else {
-      const add = dialogTrigger(button('論文を追加', 'btn primary', 'plus', () => addPaper(add)));
-      empty.append(create('p', '', 'ライブラリに論文がありません。'), add);
+      const add = dialogTrigger(button(t('addPaper'), 'btn primary', 'plus', () => addPaper(add)));
+      empty.append(create('p', '', t('emptyLibrary')), add);
     }
     $('papers').replaceChildren(empty);
     return;
@@ -335,7 +371,7 @@ function render() {
   for (const [id, element] of rows) if (!visible.has(id)) element.remove();
   // 変化のあった行だけを描き直し、キーボードの位置を保つ。
   results.forEach((paper, index) => {
-    const signature = JSON.stringify([transferPage, state.info?.network, paper]);
+    const signature = JSON.stringify([lang, transferPage, state.info?.network, paper]);
     let row = rows.get(paper.id);
     if (row?.signature !== signature) {
       const focused = row?.contains(document.activeElement) ? document.activeElement.className : null;
@@ -350,19 +386,40 @@ function render() {
   });
 }
 
-function notify(message) {
+let warning = null;
+let modalProblem = null;
+let copiedKey = '';
+
+function notify(key) {
   clearTimeout(noticeTimer);
-  $('notice').textContent = message;
-  noticeTimer = setTimeout(() => { $('notice').textContent = ''; }, 3500);
+  $('notice').dataset.i18n = key;
+  $('notice').textContent = t(key);
+  noticeTimer = setTimeout(() => {
+    delete $('notice').dataset.i18n;
+    $('notice').textContent = '';
+  }, 3500);
+}
+
+function showWarning(message, stale = false) {
+  warning = message ? {message, stale} : null;
+  $('warning').replaceChildren();
+  if (warning) {
+    $('warning').append(messageText(message) + (stale ? ' ' + t('previousList') : ''), button(t('reload'), 'btn', '', refresh));
+  }
+}
+
+function modalNotice(key, labelKey = '') {
+  copiedKey = labelKey;
+  $('modalNotice').dataset.key = key;
+  $('modalNotice').textContent = key ? t(key, {label: labelKey ? t(labelKey) : ''}) : '';
 }
 
 function reportProblem(message) {
   if ($('modal').open) {
-    $('problem').textContent = message;
+    modalProblem = message;
+    $('problem').textContent = messageText(message);
     $('problem').scrollIntoView({block: 'nearest'});
-  } else {
-    $('warning').replaceChildren(message, button('再読み込み', 'btn', '', refresh));
-  }
+  } else showWarning(message);
 }
 
 function showModal(title, opener) {
@@ -370,9 +427,11 @@ function showModal(title, opener) {
   currentPaper = '';
   $('content').replaceChildren();
   $('actions').replaceChildren();
+  modalProblem = null;
   $('problem').textContent = '';
-  $('modalNotice').textContent = '';
-  $('modalTitle').textContent = title;
+  modalNotice('');
+  $('modalTitle').dataset.i18n = title;
+  $('modalTitle').textContent = t(title);
   opener.setAttribute('aria-expanded', 'true');
   $('modal').showModal();
   $('shell').setAttribute('aria-hidden', 'true');
@@ -409,40 +468,45 @@ function fieldsList(...entries) {
   return list;
 }
 
-function copyRow(label, value) {
+function copyRow(labelKey, value) {
+  const label = t(labelKey);
   const row = create('div', 'copyRow');
   const input = create('input');
   input.setAttribute('aria-label', label);
   input.readOnly = true;
   input.value = value;
-  const copy = button('コピー', 'btn', 'copy', async () => {
+  const copy = button(t('copy'), 'btn', 'copy', async () => {
     try {
       await navigator.clipboard.writeText(value);
-      $('modalNotice').textContent = label + 'をコピーしました。';
+      modalNotice('copied', labelKey);
       $('modalNotice').scrollIntoView({block: 'nearest'});
     } catch {
       input.select();
-      reportProblem('自動コピーできませんでした。選択した文字列を手動でコピーしてください。');
+      reportProblem('copyError');
     }
   });
-  copy.setAttribute('aria-label', label + 'をコピー');
+  copy.setAttribute('aria-label', t('copyLabel', {label}));
   row.append(input, copy);
   return row;
 }
 
 $('connect').addEventListener('click', () => {
-  showModal('MCP接続', $('connect'));
-  $('content').append(
-    create('p', '', '同じ端末のMCPクライアントに以下の接続先を設定します。'),
-    copyRow('接続先URL', location.origin + '/mcp'),
-    fieldsList(['通信方式', 'Streamable HTTP'], ['認証方式', 'Bearer トークン'],
-      ['既定の保存先', create('code', '', 'data/mcp.token')]),
-    create('p', 'hint', 'トークンファイルの内容をクライアントの認証設定に入力してください。トークンは第三者と共有しないでください。')
-  );
+  showModal('mcpTitle', $('connect'));
+  renderMcp();
 });
 
+function renderMcp() {
+  $('content').replaceChildren(
+    create('p', '', t('mcpIntro')),
+    copyRow('endpoint', location.origin + '/mcp'),
+    fieldsList([t('transport'), 'Streamable HTTP'], [t('authentication'), t('bearer')],
+      [t('defaultLocation'), create('code', '', 'data/mcp.token')]),
+    create('p', 'hint', t('tokenHint'))
+  );
+}
+
 function showPaper(paper, opener) {
-  showModal('論文の詳細', opener);
+  showModal('paperDetails', opener);
   currentPaper = paper.id;
   renderDetail(paper);
 }
@@ -456,13 +520,14 @@ function receivedZipPath(paper) {
 function renderDetail(paper) {
   const body = $('content');
   const scroll = body.parentElement.scrollTop;
+  const filesExpanded = body.querySelector('details')?.open;
   const focus = document.activeElement.closest('#actions') ? document.activeElement.textContent : '';
   const zipPath = receivedZipPath(paper);
   const metadata = fieldsList(
-    ['状態', badge(paper)], ['分野', category(paper)],
-    ['登録日', formatDate.format(new Date(paper.created))], ['ライセンス', paper.license], ['DOI', paper.doi],
-    ['サイズ', paper.size ? bytes(paper.size) : '情報取得前'],
-    ['ZIPの保存先', zipPath ? create('code', '', zipPath) : null],
+    [t('status'), badge(paper)], [t('category'), fieldLabel(category(paper))],
+    [t('dateAdded'), formatDate.format(new Date(paper.created))], [t('license'), paper.license], ['DOI', paper.doi],
+    [t('size'), paper.size ? bytes(paper.size) : t('unknownSize')],
+    [t('zipPath'), zipPath ? create('code', '', zipPath) : null],
     ['Info hash', create('code', '', paper.id)], ['SHA-256', paper.sha256 ? create('code', '', paper.sha256) : null],
   );
   body.replaceChildren(create('h3', '', paper.title || paper.id));
@@ -471,17 +536,18 @@ function renderDetail(paper) {
   body.append(metadata);
   if (Array.isArray(paper.files) && paper.files.length) {
     const files = create('details');
-    files.append(create('summary', '', 'ファイル一覧（' + paper.files.length + '件）'));
+    files.open = Boolean(filesExpanded);
+    files.append(create('summary', '', t('files', {count: numeric(paper.files.length)})));
     const list = create('ul');
     for (const file of paper.files) list.append(create('li', '', file.name + '　' + bytes(file.size)));
     files.append(list);
     body.append(files);
   }
-  if (paper.magnet) body.append(copyRow('マグネットリンク', paper.magnet));
-  if (paper.error) body.append(create('p', 'failure', paper.error));
+  if (paper.magnet) body.append(copyRow('magnetLink', paper.magnet));
+  if (paper.error) body.append(create('p', 'failure', serverError(paper.error)));
   body.append(create('p', 'hint', transferHint()));
   $('actions').replaceChildren();
-  if (paper.has_pdf) $('actions').append(downloadLink(paper, 'pdf', 'PDFを開く'));
+  if (paper.has_pdf) $('actions').append(downloadLink(paper, 'pdf', t('openPdf')));
   if (paper.has_torrent) $('actions').append(downloadLink(paper, 'torrent', '.torrent'));
   const toggle = control(paper, true);
   $('actions').append(toggle);
@@ -493,10 +559,11 @@ function setBusy(value) {
   busy = value;
   $('dismiss').disabled = busy;
   $('modal').setAttribute('aria-busy', busy);
-  $('modalNotice').textContent = busy ? '処理中です…' : '';
+  modalNotice(busy ? 'busy' : '');
   if (busy) {
+    modalProblem = null;
     $('problem').textContent = '';
-    $('warning').replaceChildren();
+    showWarning(null);
   }
   for (const item of document.querySelectorAll('#actions button, .methods button, #papers .controls button, #add, #connect')) {
     if (busy && !item.disabled) {
@@ -517,12 +584,12 @@ async function submit(url, body) {
   setBusy(true);
   try {
     const result = await request(url, 'POST', body);
-    if (!validPaper(result)) throw new ApiError('変更結果を読み取れませんでした。一覧を更新してください。');
+    if (!validPaper(result)) throw new ApiError('resultError');
     state.items = [result, ...state.items.filter(p => p.id !== result.id)];
     state.loaded = true;
     return result;
   } catch (error) {
-    reportProblem(error instanceof ApiError ? error.message : '処理結果を確認できませんでした。再送前に一覧を確認してください。');
+    reportProblem(error instanceof ApiError ? error : 'submitError');
   } finally {
     setBusy(false);
   }
@@ -533,34 +600,53 @@ async function changeTransfer(paper, pause) {
   if (!result) return;
   filters();
   render();
-  const message = pause ? '転送を一時停止しました。' : '転送を開始しました。';
+  const message = pause ? 'pausedNotice' : 'startedNotice';
   if ($('modal').open && currentPaper === paper.id) {
     renderDetail(result);
-    $('modalNotice').textContent = message;
+    modalNotice(message);
   } else notify(message);
   refresh();
 }
 
+function updateFileNames() {
+  for (const picker of document.querySelectorAll('#submitPaper .filePicker')) {
+    picker.querySelector('.fileName').textContent = picker.querySelector('input').files[0]?.name || t('noFile');
+  }
+}
+
+function updateAddLabels() {
+  const pdf = !$('submitPaper').querySelector('[data-panel="pdf"]').hidden;
+  $('startLabel').textContent = t(pdf ? 'autoSeed' : 'autoDownload');
+  $('startHint').textContent = transferHint();
+  $('actions').querySelector('[type="submit"]').textContent = t(pdf ? 'register' : 'add');
+  updateFileNames();
+}
+
 function addPaper(opener) {
-  showModal('論文を追加', opener);
+  showModal('addPaper', opener);
   $('content').append($('addForm').content.cloneNode(true));
   const form = $('submitPaper');
-  const submitButton = button('登録する', 'btn primary');
+  const submitButton = button('', 'btn primary');
   submitButton.type = 'submit';
   submitButton.setAttribute('form', form.id);
-  $('actions').append(button('キャンセル', 'btn', '', dismiss), submitButton);
+  const cancel = button('', 'btn', '', dismiss);
+  cancel.dataset.i18n = 'cancel';
+  $('actions').append(cancel, submitButton);
+  localize($('modal'));
+  form.addEventListener('change', event => {
+    if (event.target.type === 'file') updateFileNames();
+  });
   let mode = 'pdf';
   const methods = $('content').querySelectorAll('[data-mode]');
   function choose(nextMode) {
     mode = nextMode;
     for (const btn of methods) btn.setAttribute('aria-pressed', btn.dataset.mode === mode);
     for (const panel of form.querySelectorAll('[data-panel]')) panel.disabled = panel.hidden = panel.dataset.panel !== mode;
+    modalProblem = null;
     $('problem').textContent = '';
-    $('startLabel').textContent = mode === 'pdf' ? '登録後すぐに配布を開始する' : '追加後すぐに受信を開始する';
     form.elements.start.checked = false;
     form.elements.start.disabled = !state.info;
-    $('startHint').textContent = transferHint();
-    submitButton.textContent = mode === 'pdf' ? '登録する' : '追加する';
+    updateAddLabels();
   }
   choose(mode);
   for (const btn of methods) btn.addEventListener('click', () => choose(btn.dataset.mode));
@@ -571,8 +657,13 @@ function addPaper(opener) {
     const file = data.get('file');
     firstField.removeAttribute('aria-invalid');
     firstField.removeAttribute('aria-describedby');
-    if (file && file.size > (mode === 'pdf' ? 100 : 4) * 1024 ** 2) {
-      reportProblem('ファイルが上限を超えています。小さいファイルを選択してください。');
+    let problemKey;
+    if (mode === 'magnet') {
+      if (!data.get('magnet')?.trim()) problemKey = 'requiredMagnet';
+    } else if (!firstField.files.length) problemKey = 'requiredFile';
+    else if (file.size > (mode === 'pdf' ? 100 : 4) * 1024 ** 2) problemKey = 'tooLarge';
+    if (problemKey) {
+      reportProblem(problemKey);
       firstField.setAttribute('aria-invalid', 'true');
       firstField.setAttribute('aria-describedby', 'problem');
       firstField.focus();
@@ -583,7 +674,7 @@ function addPaper(opener) {
     $('order').value = 'newest';
     clearFilters();
     dismiss();
-    notify('論文を追加しました。');
+    notify('addedNotice');
     refresh();
   });
 }
@@ -611,7 +702,7 @@ $('toggleFilters').addEventListener('click', () => {
   btn.setAttribute('aria-expanded', btn.getAttribute('aria-expanded') !== 'true');
 });
 
-function route() {
+function route(resetScroll = true) {
   transferPage = location.hash === '#transfers';
   const target = transferPage ? '#transfers' : '#library';
   for (const link of document.querySelectorAll('nav a')) {
@@ -621,13 +712,13 @@ function route() {
   $('layout').classList.toggle('transfers', transferPage);
   $('searchForm').hidden = transferPage;
   $('toggleFilters').hidden = transferPage;
-  $('headline').textContent = transferPage ? '転送' : '論文を探す';
+  $('headline').textContent = transferPage ? t('transfers') : t('headline');
   $('summary').hidden = !transferPage;
-  document.title = (transferPage ? '転送' : 'ライブラリ') + ' · p2pXiv';
+  document.title = (transferPage ? t('transfers') : t('library')) + ' · p2pXiv';
   render();
-  window.scrollTo(0, 0);
+  if (resetScroll) window.scrollTo(0, 0);
 }
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => route());
 
 function updateViews(items, info) {
   const previous = state.items;
@@ -636,8 +727,7 @@ function updateViews(items, info) {
   state.items = items;
   state.info = info;
   state.loaded = true;
-  $('networkStatus').textContent = info ? networkLabel() : '';
-  $('summary').textContent = info ? networkLabel() + '　' + rates(info) : networkLabel();
+  updateNetworkLabels();
   if (scopeChanged && $('submitPaper')) {
     $('submitPaper').elements.start.checked = false;
     $('submitPaper').elements.start.disabled = !info;
@@ -671,21 +761,59 @@ async function refresh() {
   const server = status.value;
   const validInfo = server && ['local', 'public'].includes(server.network) &&
     [server.up, server.down, server.peers, server.port].every(Number.isFinite);
-  let problem = '';
-  if (!validInfo) problem = status.status === 'rejected' ? errorText(status.reason) : '接続情報を読み取れませんでした。';
   if (!Array.isArray(items) || !items.every(validPaper)) {
-    problem = papers.status === 'rejected' ? errorText(papers.reason) : '論文データを読み取れませんでした。';
     if (!state.loaded) $('papers').replaceChildren();
-    else problem += ' 前回取得した一覧を表示しています。';
-  } else {
-    updateViews(items, validInfo ? server : null);
+    showWarning(papers.status === 'rejected' ? papers.reason instanceof ApiError ? papers.reason : 'connectionError' : 'papersError', state.loaded);
+    return;
   }
-  if (problem) $('warning').replaceChildren(problem, button('再読み込み', 'btn', '', refresh));
-  else $('warning').replaceChildren();
+  updateViews(items, validInfo ? server : null);
+  if (validInfo) showWarning(null);
+  else showWarning(status.status === 'rejected' ? status.reason instanceof ApiError ? status.reason : 'connectionError' : 'networkError');
 }
 
+function updateNetworkLabels() {
+  $('networkStatus').textContent = state.info ? networkLabel() : '';
+  $('summary').textContent = state.info ? networkLabel() + '　' + rates(state.info) : networkLabel();
+}
+
+function setLanguage(next, remember = false) {
+  if (!languages.includes(next) || !messages[next]) return;
+  lang = next;
+  if (remember) {
+    try { localStorage.setItem(languageKey, lang); } catch { /* このタブの表示は切り替える。 */ }
+    const url = new URL(location.href);
+    if (url.searchParams.has('lang')) {
+      url.searchParams.set('lang', lang);
+      history.replaceState(history.state, '', url);
+    }
+  }
+  document.documentElement.lang = lang;
+  $('language').value = $('dialogLanguage').value = lang;
+  formatDate = new Intl.DateTimeFormat(lang, {year: 'numeric', month: '2-digit', day: '2-digit'});
+  collator = new Intl.Collator(lang, {numeric: true});
+  localize(document);
+  updateNetworkLabels();
+  if (!state.loaded) $('listTitle').textContent = t('allPapers');
+  else filters();
+  route(false);
+  if (warning) showWarning(warning.message, warning.stale);
+  if ($('modal').open) {
+    if ($('submitPaper')) updateAddLabels();
+    else if (currentPaper) {
+      const current = state.items.find(item => item.id === currentPaper);
+      if (current) renderDetail(current);
+    } else renderMcp();
+    $('problem').textContent = messageText(modalProblem);
+    modalNotice($('modalNotice').dataset.key, copiedKey);
+  }
+}
+
+$('dialogLanguage').replaceChildren(...[...$('language').options].map(option => option.cloneNode(true)));
+for (const picker of document.querySelectorAll('select.language')) {
+  picker.addEventListener('change', () => setLanguage(picker.value, true));
+}
 drawSurface();
-route();
+setLanguage(initialLanguage());
 refresh();
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refresh();

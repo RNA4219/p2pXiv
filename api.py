@@ -220,11 +220,11 @@ async def _form(request: Request, limit: int, allowed: tuple[str, ...]):
         await form.close()
 
 
-def create_app(node: "Node", token: str) -> FastAPI:
+def create_app(node: "Node", token: str, *, lang: str = "ja") -> FastAPI:
     if not token.strip() or not token.isascii() or not token.isprintable():
         raise ValueError("MCP トークンを確認してください。")
     commands = Commands(node)
-    mcp = make_mcp(commands)
+    mcp = make_mcp(commands, lang=lang)
     mcp_app = mcp.streamable_http_app()
 
     @asynccontextmanager

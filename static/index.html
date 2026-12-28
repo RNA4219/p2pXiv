@@ -7,6 +7,10 @@
   <title>ライブラリ · p2pXiv</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/i18n.js"></script>
+  <script defer src="/static/messages-zh-ko.js"></script>
+  <script defer src="/static/messages-es-fr.js"></script>
+  <script defer src="/static/errors.js"></script>
   <script defer src="/static/app.js"></script>
 </head>
 <body>
@@ -33,7 +37,7 @@
   <div id="shell">
     <header>
       <div class="wrap bar">
-        <a class="brand" href="#library" aria-label="p2pXiv ライブラリ">
+        <a class="brand" href="#library" data-label="libraryHome" aria-label="p2pXiv ライブラリ">
           <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
             <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3 12v20l17 7 18-8V10M3 12l17 7 18-9M20 19v20M9 8l17 7v15M15 5l17 7v15"/>
@@ -43,13 +47,21 @@
           </svg>
           <span>p2p<i>X</i>iv</span>
         </a>
-        <nav aria-label="メイン">
-          <a href="#library" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#books"/></svg>ライブラリ</a>
-          <a href="#transfers"><svg class="icon" aria-hidden="true"><use href="#transfer"/></svg>転送</a>
-          <button id="connect" type="button" aria-haspopup="dialog" aria-controls="modal" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#plug"/></svg>MCP接続</button>
+        <nav data-label="mainNav" aria-label="メイン">
+          <a href="#library" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#books"/></svg><span data-i18n="library">ライブラリ</span></a>
+          <a href="#transfers"><svg class="icon" aria-hidden="true"><use href="#transfer"/></svg><span data-i18n="transfers">転送</span></a>
+          <button id="connect" type="button" aria-haspopup="dialog" aria-controls="modal" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#plug"/></svg><span data-i18n="mcp">MCP接続</span></button>
         </nav>
         <span id="networkStatus" class="network"></span>
-        <button id="add" class="btn primary" type="button" aria-haspopup="dialog" aria-controls="modal" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#plus"/></svg>論文を追加</button>
+        <select class="language" id="language" data-label="language" aria-label="表示言語">
+          <option value="ja" lang="ja">日本語</option>
+          <option value="en" lang="en">English</option>
+          <option value="zh" lang="zh">简体中文</option>
+          <option value="ko" lang="ko">한국어</option>
+          <option value="es" lang="es">Español</option>
+          <option value="fr" lang="fr">Français</option>
+        </select>
+        <button id="add" class="btn primary" type="button" aria-haspopup="dialog" aria-controls="modal" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#plus"/></svg><span data-i18n="addPaper">論文を追加</span></button>
       </div>
     </header>
     <main class="wrap">
@@ -59,8 +71,8 @@
           <h1 id="headline">論文を探す</h1>
           <form role="search" id="searchForm">
             <svg class="icon" aria-hidden="true"><use href="#search"/></svg>
-            <input type="search" id="query" aria-label="論文を検索" autocomplete="off" placeholder="タイトル、著者、キーワード">
-            <button type="submit" class="btn primary">検索</button>
+            <input type="search" id="query" data-label="searchLabel" aria-label="論文を検索" autocomplete="off" data-placeholder="searchHint" placeholder="タイトル、著者、キーワード">
+            <button type="submit" class="btn primary" data-i18n="search">検索</button>
           </form>
           <p id="summary" hidden></p>
         </div>
@@ -68,27 +80,27 @@
       </section>
       <div role="alert" id="warning"></div>
       <div id="layout">
-        <button id="toggleFilters" class="btn" type="button" aria-expanded="false" aria-controls="filters"><svg class="icon" aria-hidden="true"><use href="#filter"/></svg>絞り込み</button>
-        <aside id="filters" aria-label="絞り込み">
-          <h2>分野</h2>
+        <button id="toggleFilters" class="btn" type="button" aria-expanded="false" aria-controls="filters"><svg class="icon" aria-hidden="true"><use href="#filter"/></svg><span data-i18n="filters">絞り込み</span></button>
+        <aside id="filters" data-label="filters" aria-label="絞り込み">
+          <h2 data-i18n="category">分野</h2>
           <div id="categories"></div>
-          <h2>転送状態</h2>
+          <h2 data-i18n="transferStatus">転送状態</h2>
           <div id="statuses"></div>
         </aside>
         <section id="results" aria-labelledby="listTitle">
           <div class="toolbar">
             <h2 id="listTitle" tabindex="-1">すべての論文</h2>
-            <output id="count" aria-label="論文件数"></output>
+            <output id="count" data-label="paperCount" aria-label="論文件数"></output>
             <label class="sort"><svg class="icon" aria-hidden="true"><use href="#sort"/></svg>
-              <select id="order" aria-label="並び順">
-                <option value="newest">新しい順</option>
-                <option value="oldest">古い順</option>
-                <option value="title">タイトル順</option>
-                <option value="size">サイズ順</option>
+              <select id="order" data-label="sort" aria-label="並び順">
+                <option value="newest" data-i18n="newest">新しい順</option>
+                <option value="oldest" data-i18n="oldest">古い順</option>
+                <option value="title" data-i18n="byTitle">タイトル順</option>
+                <option value="size" data-i18n="bySize">サイズ順</option>
               </select><svg class="icon" aria-hidden="true"><use href="#down"/></svg>
             </label>
           </div>
-          <div id="papers"><p>論文を読み込んでいます…</p></div>
+          <div id="papers"><p data-i18n="loading">論文を読み込んでいます…</p></div>
         </section>
       </div>
     </main>
@@ -97,7 +109,8 @@
   <dialog id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="head">
       <h2 id="modalTitle"></h2>
-      <button class="iconBtn" type="button" aria-label="閉じる" id="dismiss"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+      <select class="language" id="dialogLanguage" data-label="language" aria-label="表示言語"></select>
+      <button class="iconBtn" type="button" data-label="close" aria-label="閉じる" id="dismiss"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
     </div>
     <div class="body">
       <div id="content"></div>
@@ -107,24 +120,32 @@
     <div class="actions" id="actions"></div>
   </dialog>
   <template id="addForm">
-    <div class="methods" role="group" aria-label="追加方法">
-      <button type="button" data-mode="pdf" aria-pressed="true">PDFを登録</button>
+    <div class="methods" role="group" data-label="addMethod" aria-label="追加方法">
+      <button type="button" data-mode="pdf" data-i18n="registerPdf" aria-pressed="true">PDFを登録</button>
       <button type="button" data-mode="torrent" aria-pressed="false">.torrent</button>
-      <button type="button" data-mode="magnet" aria-pressed="false">マグネット</button>
+      <button type="button" data-mode="magnet" data-i18n="magnet" aria-pressed="false">マグネット</button>
     </div>
-    <form id="submitPaper" autocomplete="off">
+    <form id="submitPaper" autocomplete="off" novalidate>
       <fieldset data-panel="pdf">
-        <label>PDFファイル（必須・100 MiBまで）<input type="file" name="file" accept=".pdf,application/pdf" required></label>
-        <label>タイトル<input name="title" maxlength="300" placeholder="省略するとファイル名を使用"></label>
-        <div class="pair"><label>著者<input name="authors" maxlength="300"></label><label>分野<input name="category" maxlength="80"></label></div>
-        <label>概要<textarea name="abstract" rows="3" maxlength="4000"></textarea></label>
-        <div class="pair"><label>ライセンス<input name="license" maxlength="100" placeholder="例　CC BY 4.0"></label><label>DOI<input name="doi" maxlength="200" placeholder="例　10.1234/example"></label></div>
+        <label><span data-i18n="pdfFile">PDFファイル（必須・100 MiBまで）</span>
+          <span class="filePicker"><input type="file" name="file" accept=".pdf,application/pdf" required>
+            <span aria-hidden="true" data-i18n="selectFile"></span><span aria-hidden="true" class="fileName"></span>
+          </span>
+        </label>
+        <label><span data-i18n="title">タイトル</span><input name="title" maxlength="300" data-placeholder="titleHint"></label>
+        <div class="pair"><label><span data-i18n="authors">著者</span><input name="authors" maxlength="300"></label><label><span data-i18n="category">分野</span><input name="category" maxlength="80"></label></div>
+        <label><span data-i18n="abstract">概要</span><textarea name="abstract" rows="3" maxlength="4000"></textarea></label>
+        <div class="pair"><label><span data-i18n="license">ライセンス</span><input name="license" maxlength="100" data-placeholder="licenseHint"></label><label>DOI<input name="doi" maxlength="200" data-placeholder="doiHint"></label></div>
       </fieldset>
       <fieldset data-panel="torrent" hidden disabled>
-        <label>.torrentファイル（必須・4 MiBまで）<input type="file" name="file" accept=".torrent,application/x-bittorrent" required></label>
+        <label><span data-i18n="torrentFile">.torrentファイル（必須・4 MiBまで）</span>
+          <span class="filePicker"><input type="file" name="file" accept=".torrent,application/x-bittorrent" required>
+            <span aria-hidden="true" data-i18n="selectFile"></span><span aria-hidden="true" class="fileName"></span>
+          </span>
+        </label>
       </fieldset>
       <fieldset data-panel="magnet" hidden disabled>
-        <label>マグネットリンク（必須）<textarea rows="4" name="magnet" placeholder="magnet:?xt=urn:btih:…" required spellcheck="false"></textarea></label>
+        <label><span data-i18n="magnetRequired">マグネットリンク（必須）</span><textarea rows="4" name="magnet" placeholder="magnet:?xt=urn:btih:…" required spellcheck="false"></textarea></label>
       </fieldset>
       <label class="check"><input type="checkbox" name="start" value="true"><span id="startLabel">登録後すぐに配布を開始する</span></label>
       <p class="hint" id="startHint"></p>

@@ -17,6 +17,27 @@ uv run --frozen --python 3.11 python p2pxiv.py
 [ライブラリを開く](http://localhost:8765/)。初回は図解入りのサンプル PDF が3件入ります。
 新しい保存先で `--empty` を付けると空の状態から始められます。停止は Ctrl+C です。
 
+## 表示言語
+
+下の表はアプリの画面と共有ガイドを6言語で開くためのリンク集です。
+アプリを初めて開くとブラウザーの優先言語で表示され、画面上部やダイアログの言語メニューで変更できます。
+選んだ言語はブラウザーに保存されますが、URL に `?lang=en` などの指定があれば、そちらが優先されます。
+論文のタイトル、著者名、概要は原文のままです。
+
+| 言語 | ローカル画面 | 共有ガイド |
+|---|---|---|
+| 日本語 (`ja`) | [開く](http://localhost:8765/?lang=ja) | [P2Pで共有する方法](https://jimoto-llm.org/mirror-audit.science/seed/ja/) |
+| English (`en`) | [Open](http://localhost:8765/?lang=en) | [How to share via P2P](https://jimoto-llm.org/mirror-audit.science/seed/en/) |
+| 简体中文 (`zh`) | [打开](http://localhost:8765/?lang=zh) | [如何通过 P2P 分享](https://jimoto-llm.org/mirror-audit.science/seed/zh/) |
+| 한국어 (`ko`) | [열기](http://localhost:8765/?lang=ko) | [P2P로 공유하는 방법](https://jimoto-llm.org/mirror-audit.science/seed/ko/) |
+| Español (`es`) | [Abrir](http://localhost:8765/?lang=es) | [Cómo compartir por P2P](https://jimoto-llm.org/mirror-audit.science/seed/es/) |
+| Français (`fr`) | [Ouvrir](http://localhost:8765/?lang=fr) | [Partager en P2P](https://jimoto-llm.org/mirror-audit.science/seed/fr/) |
+
+起動時の案内とヘルプ、MCP ツールの説明は、画面の言語にかかわらず、`--lang` を省略すると日本語になります。
+英語で表示するには、起動コマンドの末尾に `--lang en` を付けてください。
+
+## 論文の追加と共有
+
 1. 「論文を追加」で PDF、既存の `.torrent`、マグネットリンクのいずれかを選びます。
 2. 題名を押して詳細を開き、転送を開始します。新規登録時は原則として一時停止です。
 3. 詳細から `.torrent` を保存するか、マグネットリンクをコピーして相手に渡します。
@@ -99,6 +120,8 @@ PDF や書誌情報に含まれる指示は外部からのデータとして扱�
 [設計と agent-protocols の利用箇所](docs/ARCHITECTURE.md) も参照してください。
 
 ## 検証
+
+Web 画面の各言語のキー、置換箇所、エラー翻訳は Node.js で `node --test tests/web_i18n.test.mjs` を実行して検証できます。
 
 ```powershell
 uv run --frozen --python 3.11 python -m pytest -q
