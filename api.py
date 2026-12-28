@@ -19,6 +19,7 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.routing import Route
 
 import case_catalog
+from catalog_api import catalog_router
 from mcp_adapter import make_mcp
 from metainfo import LIMITS, MAX_META, MAX_PDF, validate_name
 
@@ -249,6 +250,7 @@ def create_app(node: "Node", token: str, *, lang: str = "ja", mcp_read_only: boo
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None,
                   redirect_slashes=False)
     app.add_middleware(LocalAccess, token=token)
+    app.include_router(catalog_router(commands, Problem))
     app.router.routes.append(Route("/mcp", mcp_app))
     app.mount("/static", StaticFiles(directory=STATIC, check_dir=False))
 

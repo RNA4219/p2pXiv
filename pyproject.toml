@@ -6,6 +6,7 @@ license-files = ["LICENSE"]
 description = "PDFをBitTorrentで配布するローカル論文ライブラリ"
 requires-python = ">=3.11,<3.13"
 dependencies = [
+  "cryptography>=44,<52",
   "libtorrent==2.0.16",
   "fastapi>=0.115,<1",
   "uvicorn>=0.34,<1",

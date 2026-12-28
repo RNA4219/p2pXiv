@@ -8,11 +8,14 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/case-updates.css">
+  <link rel="stylesheet" href="/static/catalog.css">
   <script defer src="/static/i18n.js"></script>
   <script defer src="/static/messages-zh-ko.js"></script>
   <script defer src="/static/messages-es-fr.js"></script>
   <script defer src="/static/errors.js"></script>
   <script defer src="/static/case-updates.js"></script>
+  <script defer src="/static/catalog-i18n.js"></script>
+  <script defer src="/static/catalog.js"></script>
   <script defer src="/static/app.js"></script>
 </head>
 <body>
@@ -51,6 +54,7 @@
         </a>
         <nav data-label="mainNav" aria-label="メイン">
           <a href="#library" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#books"/></svg><span data-i18n="library">ライブラリ</span></a>
+          <a href="#catalog"><svg class="icon" aria-hidden="true"><use href="#network"/></svg><span data-i18n="catalog">目録</span></a>
           <a href="#transfers"><svg class="icon" aria-hidden="true"><use href="#transfer"/></svg><span data-i18n="transfers">転送</span></a>
           <button id="connect" type="button" aria-haspopup="dialog" aria-controls="modal" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#plug"/></svg><span data-i18n="mcp">MCP接続</span></button>
         </nav>
@@ -76,11 +80,13 @@
             <input type="search" id="query" data-label="searchLabel" aria-label="論文を検索" autocomplete="off" data-placeholder="searchHint" placeholder="タイトル、著者、キーワード">
             <button type="submit" class="btn primary" data-i18n="search">検索</button>
           </form>
+          <div id="catalogIntro" hidden></div>
           <p id="summary" hidden></p>
         </div>
         <svg id="mesh" aria-hidden="true" viewBox="0 0 495 224"></svg>
       </section>
       <div role="alert" id="warning"></div>
+      <div id="catalogView" hidden></div>
       <section id="storage" hidden></section>
       <details id="archives" hidden>
         <summary id="archiveTitle"></summary>

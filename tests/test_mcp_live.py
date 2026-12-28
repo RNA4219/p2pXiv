@@ -69,11 +69,13 @@ async def run_live(node, *, read_only=False):
                     if read_only:
                         await session.initialize()
                         assert {tool.name for tool in (await session.list_tools()).tools} == {
-                            "node_status", "search_papers", "get_paper", "read_pdf_text",
+                            "node_status", "search_papers", "get_paper", "read_pdf_text", "search_catalog",
                         }
                         status = (await session.call_tool("node_status", {})).structuredContent
                         assert status["storage"]["free"] >= 0
                         assert status["storage"]["reserved"] == 0
+                        result = await session.call_tool("search_catalog", {"q": "配布試験"})
+                        assert result.structuredContent["total"] == 1
                     else:
                         await exercise(session, node)
         finally:

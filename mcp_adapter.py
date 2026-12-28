@@ -59,6 +59,11 @@ def make_mcp(commands: "Commands", *, lang: str = "ja", read_only: bool = False)
     async def search_papers(q: str = "") -> dict[str, Any]:
         return await commands.run(commands.search, q)
 
+    @server.tool(annotations=read, description=msg["search_catalog"])
+    async def search_catalog(q: str = "", limit: Annotated[int, Field(ge=1, le=100)] = 20,
+                             offset: Annotated[int, Field(ge=0, le=2147483647)] = 0) -> dict[str, Any]:
+        return await commands.run(node.catalogs.search, q, limit, offset)
+
     @server.tool(annotations=read, description=msg["get_paper"])
     async def get_paper(id: str) -> dict[str, Any]:
         return await commands.run(commands.paper, node.get, id)
@@ -71,7 +76,7 @@ def make_mcp(commands: "Commands", *, lang: str = "ja", read_only: bool = False)
         path = await commands.run(commands.paper, node.pdf, id)
         return await commands.run(_text, path, page, max_chars)
 
-    # 参照専用モードでは上の4ツールだけを登録する。
+    # 参照専用モードでは上の5ツールだけを登録する。
     if read_only:
         return server
 
@@ -89,6 +94,10 @@ def make_mcp(commands: "Commands", *, lang: str = "ja", read_only: bool = False)
     @server.tool(annotations=read, description=msg["compare_cases"])
     async def compare_cases(id: str, new_id: str) -> dict[str, Any]:
         return await commands.run(commands.compare_cases, id, new_id)
+
+    @server.tool(annotations=write, description=msg["acquire_paper"])
+    async def acquire_paper(pubkey: str, id: str) -> dict[str, Any]:
+        return await commands.run(node.catalogs.acquire, pubkey, id)
 
     @server.tool(annotations=add, description=msg["publish_pdf"])
     async def publish_pdf(

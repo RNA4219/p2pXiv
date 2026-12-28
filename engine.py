@@ -15,6 +15,8 @@ from urllib.parse import quote
 
 import libtorrent as lt
 
+from catalog_store import CatalogStore
+from catalog_service import CatalogService
 from metainfo import (MAX_META, archive_digest, audit_web_seeds, check_files, create_pdf, identifier, read_magnet,
                       read_torrent, sha256, trackers)
 
@@ -117,6 +119,10 @@ class Node:
         # 情報だけを取得する間は DB の active を 0 のままにし、再起動でも本体を受信しない。
         self.metadata_requests = set()
         self.pending_payload = set()
+        self.catalog_reserved = 0
+        self._catalog_revision = 0
+        self._catalog_indexed = -1
+        self.catalog_store = CatalogStore(self.root / "catalog.sqlite3")
         self.stopping = threading.Event()
         for row in self.db.execute("SELECT * FROM papers"):
             self._restore(row)
@@ -127,6 +133,7 @@ class Node:
         for row in self.db.execute("SELECT id FROM papers WHERE active=1 AND error=''"):
             if row["id"] not in self.archive_jobs:
                 self.handles[row["id"]].resume()
+        self.catalogs = CatalogService(self)
         self.worker = threading.Thread(target=self._watch, daemon=True, name="p2pxiv-torrent")
         self.worker.start()
 
@@ -236,6 +243,7 @@ class Node:
                     self.db.execute("UPDATE papers SET verified=0,active=0,digest='',error=? WHERE id=?",
                                     (ARCHIVE_ERRORS[result], key))
             archive.update(result=result, saved_at=saved, checked_at=now)
+            self._catalog_revision += 1
             del self.archive_jobs[key]
             if ok and self._row(key)["active"]:
                 self.handles[key].resume()
@@ -278,7 +286,7 @@ class Node:
         if free is None:
             raise ValueError(NO_SPACE_INFO)
         reserved = sum(size or 0 for other, size in self._downloads().items() if other != key)
-        if required + reserved > free:
+        if required + reserved + self.catalog_reserved > free:
             raise ValueError(LOW_SPACE)
 
     def _guard_space(self):
@@ -289,7 +297,7 @@ class Node:
         free = self._free_bytes()
         # 他のアプリなどで空きが減ったときも、収まるまで新しい受信から停止する。
         for key, size in downloads.items():
-            if not size or (free is not None and needed <= free):
+            if not size or (free is not None and needed + self.catalog_reserved <= free):
                 continue
             self.handles[key].pause()
             self.db.execute("UPDATE papers SET active=0,error=? WHERE id=?",
@@ -309,6 +317,7 @@ class Node:
             raise
         if start:
             self.handles[key].resume()
+        self._catalog_revision += 1
         return self.get(key)
 
     def publish(self, path, meta, start=False, *, sample=False):
@@ -378,6 +387,7 @@ class Node:
                         (raw, json.dumps(meta, ensure_ascii=False), key))
         self.files[key] = files
         self.links[key] = clean_magnet(hashes, ti.name())
+        self._catalog_revision += 1
         # 本体の受信を許可する前に、Web での再確認と空き容量の判定を済ませる。
         self.pending_payload.add(key)
         if key in self.metadata_requests:
@@ -414,6 +424,7 @@ class Node:
             pdf = self._pdf_file(key)
             digest = sha256(self._path(key, pdf["name"])) if pdf else ""
             self.db.execute("UPDATE papers SET verified=1,digest=? WHERE id=?", (digest, key))
+            self._catalog_revision += 1
 
     def _watch(self):
         next_space_check = 0
@@ -483,19 +494,38 @@ class Node:
         with self.lock:
             return self._view(self._row(id))
 
+    def index_local(self):
+        """書誌が変わった場合にだけ検索用の投影を更新する。Torrent 本体は読まない。"""
+        with self.lock:
+            if self._catalog_revision == self._catalog_indexed:
+                return
+            rows = self.db.execute("SELECT id,meta,digest FROM papers")
+            self.catalog_store.replace_local(
+                dict(json.loads(meta), id=key, sha256=digest if key not in self.archive_jobs else "",
+                     size=sum(f["size"] for f in self.files[key]))
+                for key, meta, digest in rows
+            )
+            self._catalog_indexed = self._catalog_revision
+
     def search(self, q=""):
         with self.lock:
-            term = q.casefold().strip()
-            return [self._view(r) for r in self.db.execute("SELECT * FROM papers ORDER BY created DESC")
-                    if not term or term in r["id"] or any(term in v.casefold()
-                       for v in json.loads(r["meta"]).values())]
+            if not q.strip():
+                return [self._view(r) for r in self.db.execute("SELECT * FROM papers ORDER BY created DESC")]
+            self.index_local()
+            matches = self.catalog_store.search_local_ids(q)
+            rows = []
+            for start in range(0, len(matches), 500):
+                page = matches[start:start + 500]
+                marks = ",".join("?" for _ in page)
+                rows.extend(self.db.execute(f"SELECT * FROM papers WHERE id IN ({marks})", page))
+            return [self._view(r) for r in sorted(rows, key=lambda r: r["created"], reverse=True)]
 
     def status(self):
         with self.lock:
             states = {key: h.status() for key, h in self.handles.items()}
             downloads = self._downloads(states)
             free = self._free_bytes()
-            reserved = sum(size or 0 for size in downloads.values())
+            reserved = self.catalog_reserved + sum(size or 0 for size in downloads.values())
             storage = dict(free=free, reserved=reserved, available=None if free is None else max(0, free - reserved),
                            unknown=len(self.metadata_requests) + sum(size is None for size in downloads.values()))
             return dict(network="public" if self.public else "local", port=self.session.listen_port(),
@@ -542,6 +572,7 @@ class Node:
                 self.db.execute("UPDATE papers SET verified=0,digest='',error=? WHERE id=?",
                                 ("PDFが変更されています。再確認してください。", id))
                 self.handles[id].force_recheck()
+                self._catalog_revision += 1
                 raise ValueError("保存済みのPDFと一致しません。")
             return path
 
@@ -556,10 +587,12 @@ class Node:
         if self.stopping.is_set():
             return
         self.stopping.set()
+        self.catalogs.close()
         self.worker.join()
         self.archive_pool.shutdown(wait=True, cancel_futures=True)
         with self.lock:
             self.session.pause()
             self.handles.clear()
             self.session = None
+            self.catalog_store.close()
             self.db.close()
