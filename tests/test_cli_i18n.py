@@ -2,7 +2,7 @@
 
 import os
 import sys
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 from fastapi.testclient import TestClient
@@ -30,6 +30,7 @@ def test_help_and_startup(lang, monkeypatch, capsys, tmp_path):
     assert msg["description"] in help_text
     assert "--lang {ja,en,zh,ko,es,fr}" in help_text
     assert "--mcp-read-only" in help_text
+    assert "--subscribe" in help_text
     assert msg["options"] in help_text
 
     node = Mock()
@@ -46,9 +47,12 @@ def test_help_and_startup(lang, monkeypatch, capsys, tmp_path):
     assert run.call_args.kwargs["host"] == "127.0.0.1"
     assert msg["local_mode"] in capsys.readouterr().out
     node.close.assert_called_once()
-    monkeypatch.setattr(sys, "argv", [*sys.argv, "--mcp-read-only"])
+    node.catalogs.subscribe.assert_not_called()
+    first, second = "a" * 64, "magnet:?xs=urn:btpk:" + "b" * 64
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--mcp-read-only", "--subscribe", first, "--subscribe", second])
     p2pxiv.main()
     assert make_app.call_args.kwargs["mcp_read_only"] is True
+    assert node.catalogs.subscribe.call_args_list == [call(first), call(second)]
 
 
 def test_token_is_stable_and_preserves_newline(tmp_path):
@@ -138,7 +142,7 @@ def test_mcp_localizes_only_instructions_and_descriptions(read_only):
                        clientInfo={"name": "test", "version": "1"})
             assert init["instructions"] == MESSAGES[lang]["instructions_read_only" if read_only else "instructions"]
             tools = rpc("tools/list")["tools"]
-            assert len(tools) == (4 if read_only else 12)
+            assert len(tools) == (5 if read_only else 14)
             for tool in tools:
                 assert tool.pop("description") == MESSAGES[lang][tool["name"]]
             if baseline is None:

@@ -189,10 +189,12 @@ function messageText(message) {
 }
 
 async function request(url, method = 'GET', body) {
+  const headers = method === 'POST' ? {'X-P2PXiv': '1'} : {};
+  if (typeof body === 'string') headers['Content-Type'] = 'application/json';
   const response = await fetch(url, {
     method, body, cache: 'no-store', mode: 'same-origin',
     signal: AbortSignal.timeout(method === 'GET' ? 12000 : 120000),
-    headers: method === 'POST' ? {'X-P2PXiv': '1'} : {},
+    headers,
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
@@ -335,6 +337,7 @@ function normalize(text) {
 }
 
 function render() {
+  if (!$('catalogView').hidden) return catalog.updateLibrary();
   if (!state.loaded) return;
   renderArchives();
   const words = normalize(state.query).split(/\s+/).filter(Boolean);
@@ -864,19 +867,23 @@ $('toggleFilters').addEventListener('click', () => {
 
 function route(resetScroll = true) {
   transferPage = location.hash === '#transfers';
-  const target = transferPage ? '#transfers' : '#library';
+  const catalogPage = location.hash === '#catalog';
+  const target = transferPage ? '#transfers' : catalogPage ? '#catalog' : '#library';
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === target) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   $('layout').classList.toggle('transfers', transferPage);
-  $('searchForm').hidden = transferPage;
+  $('layout').hidden = catalogPage;
+  if (catalogPage) $('archives').hidden = true;
+  $('searchForm').hidden = transferPage || catalogPage;
   $('toggleFilters').hidden = transferPage;
-  $('headline').textContent = transferPage ? t('transfers') : t('headline');
+  $('headline').textContent = catalogPage ? t('catalogHeadline') : transferPage ? t('transfers') : t('headline');
   $('summary').hidden = !transferPage;
   renderStorage();
-  document.title = (transferPage ? t('transfers') : t('library')) + ' · p2pXiv';
-  render();
+  document.title = t(target.slice(1)) + ' · p2pXiv';
+  catalog.route(catalogPage);
+  if (!catalogPage) render();
   if (resetScroll) window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', () => route());
@@ -989,6 +996,7 @@ $('dialogLanguage').replaceChildren(...[...$('language').options].map(option => 
 for (const picker of document.querySelectorAll('select.language')) {
   picker.addEventListener('change', () => setLanguage(picker.value, true));
 }
+const catalog = window.createCatalog();
 drawSurface();
 setLanguage(initialLanguage());
 refresh();

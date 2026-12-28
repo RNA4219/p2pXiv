@@ -99,6 +99,7 @@ def main():
     options.add_argument("--public", action="store_true", help=msg["public"])
     options.add_argument("--empty", action="store_true", help=msg["empty"])
     options.add_argument("--mcp-read-only", action="store_true", help=msg["mcp_read_only"])
+    options.add_argument("--subscribe", action="append", default=[], metavar="KEY", help=msg["subscribe"])
     args = parser.parse_args()
     if not 1 <= args.port <= 65535 or not 0 <= args.bt_port <= 65535:
         parser.error(msg["bad_port"])
@@ -125,6 +126,11 @@ def main():
         new = not (root / "library.sqlite3").exists()
         node = Node(root, args.bt_port, args.public, peers)
         try:
+            for publisher in args.subscribe:
+                try:
+                    node.catalogs.subscribe(publisher)
+                except ValueError as exc:
+                    parser.error(str(exc))
             if new and not args.public and not args.empty:
                 samples(node)
             if not node.status()["port"]:

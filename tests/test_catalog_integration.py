@@ -1,0 +1,144 @@
+"""端末内の2ノードで、目録だけの転送から論文選択までを検証する。"""
+import secrets
+import time
+from contextlib import closing
+from pathlib import Path
+
+import libtorrent as lt
+import pytest
+from fastapi.testclient import TestClient
+
+import catalog_dht as dht
+from api import create_app
+from engine import Node
+from catalog_transfer import make_torrent, check_info
+
+SAMPLE = Path(__file__).resolve().parents[1] / "examples" / "01-torrent-delivery.pdf"
+HOST = "http://127.0.0.1:8912"
+WRITE = {"X-P2PXiv": "1", "Origin": HOST}
+BASE = "/api/catalog"
+
+
+def client(node, token, **kwargs):
+    return TestClient(create_app(node, token, **kwargs), base_url=HOST, client=("127.0.0.1", 52000))
+
+
+def rpc(web, token, name, **arguments):
+    headers = {"Authorization": "Bearer " + token, "Accept": "application/json, text/event-stream"}
+    res = web.post("/mcp", headers=headers, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}
+    })
+    assert res.status_code == 200
+    return res.json()["result"]
+
+
+def wait_for(func, timeout=28):
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        if func():
+            return
+        time.sleep(.12)
+    pytest.fail("端末内のテスト転送が時間内に終わりませんでした。")
+
+
+def test_signed_pointer_with_libtorrent_dht(monkeypatch):
+    """libtorrent の保存ノードに同一版の再告知と更新を送り、別クライアントで読む。"""
+    host = "127.0.0.1"
+    # 外部のルーター・DNS・ピアは不要。署名の検証と保存は libtorrent 自身が処理する。
+    monkeypatch.setattr(dht, "_routable", lambda endpoint: endpoint == address)
+    monkeypatch.setattr(dht.DHTClient, "_bootstrap", lambda self: ())
+    session = lt.session(dict(
+        listen_interfaces=f"{host}:0", outgoing_interfaces=host, dht_bootstrap_nodes="",
+        enable_dht=True, enable_lsd=False, enable_upnp=False, enable_natpmp=False,
+        listen_system_port_fallback=False, max_retry_port_bind=0,
+    ))
+    try:
+        wait_for(lambda: session.is_dht_running() and session.listen_port(), timeout=5)
+        address = (host, session.listen_port())
+        writer, reader = dht.DHTClient(public=True), dht.DHTClient(public=True)
+        with writer._socket() as sock:
+            pong = list(writer._query(sock, b"ping", [(address, None, {})], time.monotonic() + 1))
+        assert len(pong) == 1
+        writer._cache = reader._cache = (dht._Contact(address, pong[0][1][b"id"], b"", None),)
+        seed = secrets.token_bytes(32)
+        first = dht.sign_pointer(seed, make_torrent(b"first")[0], 1)
+        second = dht.sign_pointer(seed, make_torrent(b"second")[0], 2)
+        assert writer.publish(first) == 1
+        assert reader.fetch(first.publisher) == first
+        assert writer.publish(first) == 1
+        assert writer.publish(second) == 1
+        assert reader.fetch(first.publisher, previous=first) == second
+    finally:
+        session.apply_settings(dict(enable_dht=False))
+
+
+def test_catalog_transfer_web_and_mcp(tmp_path):
+    token = secrets.token_hex()
+    with closing(Node(tmp_path / "publisher")) as a, client(a, token) as web:
+        paper = a.publish(SAMPLE, {"title": "署名付き目録の結合試験", "doi": "10.1234/abc"}, True)
+        other = a.publish(SAMPLE.with_name("02-file-checksums.pdf"), {"title": "未選択の資料"})
+        wait_for(lambda: a.status()["port"] and a.get(paper["id"])["status"] == "seeding")
+        peer = a.status()["port"]
+        body = {"ids": [paper["id"]], "network": "local"}
+        assert web.post(BASE + "/publish", json=body).status_code == 403
+        assert web.post(BASE + "/publish", json={**body, "network": "public"}, headers=WRITE).status_code == 400
+        assert not (a.root / "catalog.key").exists()
+        pub = web.post(BASE + "/publish", json=body, headers=WRITE).json()
+        key = pub["publisher"]
+        assert pub["seq"] == 1 and pub["publishing"]
+        assert web.post(BASE + "/publish", json=body, headers=WRITE).json()["seq"] == 1
+        pointer = web.get(BASE + "/pointer").json()
+        assert set(pointer) == {"publisher", "seq", "infohash", "signature", "salt"}
+        with closing(Node(tmp_path / "reader", peers=[("127.0.0.1", peer)])) as b, client(b, token) as reader:
+            assert reader.post(BASE + "/subscribe", json={"pubkey": pub["magnet"], "label": "試験"}, headers=WRITE).status_code == 200
+            bad = dict(pointer, signature="00" * 64)
+            assert reader.post(BASE + "/sync", json={"pubkey": key, "pointer": bad}, headers=WRITE).status_code == 400
+            assert reader.post(BASE + "/sync", json={"pubkey": key, "pointer": pointer}, headers=WRITE).status_code == 200
+            def ready():
+                sub = b.catalogs.status()["subscriptions"][0]
+                assert not sub["error"], sub
+                return sub["seq"] == 1
+            wait_for(ready)
+            assert b.search() == [] and not b.handles and not b.catalog_reserved
+            result = reader.get(BASE + "/search", params={"q": "目録 結合試験"}).json()
+            assert result["total"] == 1 and result["items"][0]["id"] == paper["id"]
+            assert rpc(reader, token, "search_catalog", q="10.1234/abc")["structuredContent"]["total"] == 1
+            assert reader.post(BASE + "/acquire", json={"pubkey": key, "id": other["id"]}, headers=WRITE).status_code == 404
+            item = rpc(reader, token, "acquire_paper", id=paper["id"], pubkey=key)["structuredContent"]
+            assert item["status"] == "paused" and not item["has_pdf"]
+            assert rpc(reader, token, "start_transfer", id=item["id"])["structuredContent"]["status"] == "metadata"
+            wait_for(lambda: b.get(item["id"])["has_pdf"])
+            assert b.pdf(item["id"]).read_bytes() == SAMPLE.read_bytes()
+            assert b.catalogs.search()["total"] == 1
+            assert reader.post(BASE + "/unsubscribe", json={"pubkey": key}, headers=WRITE).json()["subscriptions"] == []
+            assert b.catalogs.search()["items"][0]["sources"] == ["local"]
+
+
+def test_catalog_restart_and_stop(tmp_path):
+    with closing(Node(tmp_path)) as node:
+        paper = node.publish(SAMPLE, {}, sample=True)
+        with pytest.raises(ValueError):
+            node.catalogs.publish([paper["id"]], [], "local")
+        status = node.catalogs.publish([], [], "local")
+        assert status["publishing"]
+    with closing(Node(tmp_path)) as node:
+        assert node.catalogs.status()["publishing"]
+        node.catalogs.stop()
+    with closing(Node(tmp_path)) as node:
+        assert not node.catalogs.status()["publishing"]
+        item = node.publish(SAMPLE.with_name("02-file-checksums.pdf"), {})
+        state = node.catalogs.publish([item["id"]], [], "local")
+        assert state["seq"] == 2 and state["publisher"] == status["publisher"]
+        assert node.catalogs.publish([], [], "local")["seq"] == 3
+
+
+def test_metadata_contract():
+    ih, raw = make_torrent(b"catalog")
+    assert check_info(lt.torrent_info(raw), ih) == 7
+    with pytest.raises(ValueError):
+        check_info(lt.torrent_info(raw), "a" * 40)
+    body = lt.bdecode(raw)
+    body[b"info"][b"name"] = b"other.json"
+    ti = lt.torrent_info(lt.bencode(body))
+    with pytest.raises(ValueError):
+        check_info(ti, str(ti.info_hashes().v1))
