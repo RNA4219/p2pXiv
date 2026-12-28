@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "2.0.0",
+  "id": "IntentContract_01MAZ9K617ZHXTM412D6VTN26J",
+  "kind": "IntentContract",
+  "lifecycle": "draft",
+  "revision": 1,
+  "createdAt": "2026-12-28T21:41:06.727Z",
+  "updatedAt": "2026-12-28T21:41:06.727Z",
+  "intent": "p2pXiv をローカルで動く論文ライブラリとして実装する。PDF の配布に通常の BitTorrent クライアントと互換性のある .torrent と magnet リンクを使い、Web 画面の API と MCP から同じ論文を検索し、転送を操作できるようにする。外部へのサービス公開は含めない。",
+  "creator": "Codex",
+  "priority": "medium",
+  "requestedCapabilities": ["read_repo", "write_repo", "install_deps", "network_access"]
+}

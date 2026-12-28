@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>ライブラリ · p2pXiv</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="books" viewBox="0 0 24 24"><path d="M3 4h4v16H3zM7 6h5v14H7zM13 5l4-1 4.5 15-4 1zM4 8h2M8 16h3"/></symbol>
+    <symbol id="transfer" viewBox="0 0 24 24"><path d="M7 21V3L2 8M17 3v18l5-5"/></symbol>
+    <symbol id="plug" viewBox="0 0 24 24"><path d="m12 7 5 5-3 3a3.54 3.54 0 0 1-5-5zM14 9l5-5M17 12l5-5M9 15l-6 6M7 17l-3-3M10 20l-3-3"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></symbol>
+    <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M3 15v5h18v-5"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="m6 4 13 8-13 8Z"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="3" d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="pdf" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5zM14 2v6h5M8.5 12h7M8.5 16h5"/></symbol>
+    <symbol id="network" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="m6 15.5 5-8m2 0 5 8M8 18h8"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
+    <symbol id="computer" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4M8 21h8M7 8l2 2-2 2M12 12h4"/></symbol>
+    <symbol id="sort" viewBox="0 0 24 24"><path d="M3 6h18M3 12h12M3 18h6"/></symbol>
+    <symbol id="filter" viewBox="0 0 24 24"><path d="M3 7h9M16 7h5M3 17h5M12 17h9"/><circle cx="14" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  </svg>
+  <div id="shell">
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="#library" aria-label="p2pXiv ライブラリ">
+          <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+            <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12v20l17 7 18-8V10M3 12l17 7 18-9M20 19v20M9 8l17 7v15M15 5l17 7v15"/>
+              <path d="m8 18 7 3m-7 3 7 3m-7 3 7 3"/>
+            </g>
+            <g fill="currentColor"><circle cx="3" cy="12" r="3"/><circle cx="20" cy="19" r="3.5"/><circle cx="38" cy="10" r="3.5"/><circle cx="20" cy="39" r="3.5"/><circle cx="15" cy="5" r="2.5"/></g>
+          </svg>
+          <span>p2p<i>X</i>iv</span>
+        </a>
+        <nav aria-label="メイン">
+          <a href="#library" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#books"/></svg>ライブラリ</a>
+          <a href="#transfers"><svg class="icon" aria-hidden="true"><use href="#transfer"/></svg>転送</a>
+          <button id="connect" type="button" aria-haspopup="dialog" aria-controls="modal" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#plug"/></svg>MCP接続</button>
+        </nav>
+        <span id="networkStatus" class="network"></span>
+        <button id="add" class="btn primary" type="button" aria-haspopup="dialog" aria-controls="modal" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#plus"/></svg>論文を追加</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <noscript>論文の表示と操作には JavaScript を有効にしてください。</noscript>
+      <section class="hero" aria-labelledby="headline">
+        <div class="intro">
+          <h1 id="headline">論文を探す</h1>
+          <form role="search" id="searchForm">
+            <svg class="icon" aria-hidden="true"><use href="#search"/></svg>
+            <input type="search" id="query" aria-label="論文を検索" autocomplete="off" placeholder="タイトル、著者、キーワード">
+            <button type="submit" class="btn primary">検索</button>
+          </form>
+          <p id="summary" hidden></p>
+        </div>
+        <svg id="mesh" aria-hidden="true" viewBox="0 0 495 224"></svg>
+      </section>
+      <div role="alert" id="warning"></div>
+      <div id="layout">
+        <button id="toggleFilters" class="btn" type="button" aria-expanded="false" aria-controls="filters"><svg class="icon" aria-hidden="true"><use href="#filter"/></svg>絞り込み</button>
+        <aside id="filters" aria-label="絞り込み">
+          <h2>分野</h2>
+          <div id="categories"></div>
+          <h2>転送状態</h2>
+          <div id="statuses"></div>
+        </aside>
+        <section id="results" aria-labelledby="listTitle">
+          <div class="toolbar">
+            <h2 id="listTitle" tabindex="-1">すべての論文</h2>
+            <output id="count" aria-label="論文件数"></output>
+            <label class="sort"><svg class="icon" aria-hidden="true"><use href="#sort"/></svg>
+              <select id="order" aria-label="並び順">
+                <option value="newest">新しい順</option>
+                <option value="oldest">古い順</option>
+                <option value="title">タイトル順</option>
+                <option value="size">サイズ順</option>
+              </select><svg class="icon" aria-hidden="true"><use href="#down"/></svg>
+            </label>
+          </div>
+          <div id="papers"><p>論文を読み込んでいます…</p></div>
+        </section>
+      </div>
+    </main>
+    <output class="notice" id="notice"></output>
+  </div>
+  <dialog id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="head">
+      <h2 id="modalTitle"></h2>
+      <button class="iconBtn" type="button" aria-label="閉じる" id="dismiss"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div class="body">
+      <div id="content"></div>
+      <div id="problem" role="alert"></div>
+      <output id="modalNotice"></output>
+    </div>
+    <div class="actions" id="actions"></div>
+  </dialog>
+  <template id="addForm">
+    <div class="methods" role="group" aria-label="追加方法">
+      <button type="button" data-mode="pdf" aria-pressed="true">PDFを登録</button>
+      <button type="button" data-mode="torrent" aria-pressed="false">.torrent</button>
+      <button type="button" data-mode="magnet" aria-pressed="false">マグネット</button>
+    </div>
+    <form id="submitPaper" autocomplete="off">
+      <fieldset data-panel="pdf">
+        <label>PDFファイル（必須・100 MiBまで）<input type="file" name="file" accept=".pdf,application/pdf" required></label>
+        <label>タイトル<input name="title" maxlength="300" placeholder="省略するとファイル名を使用"></label>
+        <div class="pair"><label>著者<input name="authors" maxlength="300"></label><label>分野<input name="category" maxlength="80"></label></div>
+        <label>概要<textarea name="abstract" rows="3" maxlength="4000"></textarea></label>
+        <div class="pair"><label>ライセンス<input name="license" maxlength="100" placeholder="例　CC BY 4.0"></label><label>DOI<input name="doi" maxlength="200" placeholder="例　10.1234/example"></label></div>
+      </fieldset>
+      <fieldset data-panel="torrent" hidden disabled>
+        <label>.torrentファイル（必須・4 MiBまで）<input type="file" name="file" accept=".torrent,application/x-bittorrent" required></label>
+      </fieldset>
+      <fieldset data-panel="magnet" hidden disabled>
+        <label>マグネットリンク（必須）<textarea rows="4" name="magnet" placeholder="magnet:?xt=urn:btih:…" required spellcheck="false"></textarea></label>
+      </fieldset>
+      <label class="check"><input type="checkbox" name="start" value="true"><span id="startLabel">登録後すぐに配布を開始する</span></label>
+      <p class="hint" id="startHint"></p>
+    </form>
+  </template>
+</body>
+</html>

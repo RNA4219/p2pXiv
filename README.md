@@ -1,0 +1,99 @@
+# p2pXiv
+
+PDF を BitTorrent で交換する、MCP サーバー付きのローカル論文ライブラリです。
+ブラウザーと AI エージェントから同じ目録を検索し、PDF を読み、配布や受信を操作できます。
+受け取る側は通常の BitTorrent クライアントだけでも参加できます。
+
+## 起動
+
+Git と [uv](https://docs.astral.sh/uv/) を用意してください。Windows の Python 3.11 で動作を確認しています。
+
+```powershell
+git clone https://github.com/RNA4219/p2pXiv.git
+cd p2pXiv
+uv run --frozen --python 3.11 python p2pxiv.py
+```
+
+[ライブラリを開く](http://localhost:8765/)。初回は図解入りのサンプル PDF が3件入ります。
+新しい保存先で `--empty` を付けると空の状態から始められます。停止は Ctrl+C です。
+
+1. 「論文を追加」で PDF、既存の `.torrent`、マグネットリンクのいずれかを選びます。
+2. 題名を押して詳細を開き、転送を開始します。新規登録時は原則として一時停止です。
+3. 詳細から `.torrent` を保存するか、マグネットリンクをコピーして相手に渡します。
+4. 「転送」で進捗を確認します。受信完了後は一時停止するまで配布を続けます。
+
+検索対象はこの端末に登録した書誌情報と識別子です。公開ネットワーク全体の論文検索には対応していません。
+
+## 配布範囲
+
+**初期設定では BitTorrent も同じ端末内に限定しています。** 外部の DHT、トラッカー、ピア交換を無効にしています。
+同じ端末で実際に PDF を交換するには、上のプロセスを停止し、別々のターミナルで次の2行を1行ずつ実行します。
+
+```powershell
+uv run --frozen --python 3.11 python p2pxiv.py --bt-port 48901
+uv run --frozen --python 3.11 python p2pxiv.py --empty --data data-reader --port 8766 --peer 127.0.0.1:48901
+```
+
+[配布側](http://localhost:8765/) で配布中の論文のリンクをコピーし、[受信側](http://localhost:8766/) の「論文を追加」からマグネットを登録して転送を開始します。
+同じ PDF を受け取れたか、両方の詳細で SHA-256 を比べられます。
+
+外部へ配布するときだけ `--public` を指定します。公開モードは初期状態が空で、保存先は `data-public/` です。
+DHT とピア交換を有効にし、対応するトラッカーも利用します。ルーターのポート自動開放は行いません。
+新規 PDF の torrent はトラッカーを含まないため、相手が DHT を使えるか、既知のピアに直接接続できる必要があります。
+配布元が停止している場合や双方の接続条件によっては転送が始まりません。
+
+公開モードではネットワーク上の相手に IP アドレスや参加中の torrent が伝わることがあります。
+再配布できるファイルだけを共有してください。受信した `.torrent` をそのまま渡す際は非公開トラッカーや個人用 URL の有無にも注意してください。
+Web 画面と MCP はどちらのモードでも端末内専用です。Web 画面には利用者別の認証がないので、信頼できる端末で使ってください。
+
+## MCP から使う
+
+Streamable HTTP の接続先は `http://localhost:8765/mcp` です。
+初回起動時に保存先に作られる `mcp.token` を、クライアントの Bearer トークンに設定します。
+環境変数を使うクライアントの場合は、起動するシェルで次のように読み込めます。
+
+```powershell
+$env:P2PXIV_MCP_TOKEN = (Get-Content -Raw -LiteralPath .\data\mcp.token).Trim()
+```
+
+クライアントから各リクエストに `Authorization: Bearer <トークン>` を送ります。トークンは共有しないでください。
+接続例は [公式 Python SDK を使った結合テスト](tests/test_mcp_live.py) にあります。
+
+| 操作 | ツール |
+|---|---|
+| 接続状況を確認 | `node_status` |
+| 検索、詳細の確認 | `search_papers`、`get_paper` |
+| PDF 登録、受信の準備 | `publish_pdf`、`import_torrent`、`import_magnet` |
+| 転送の開始、一時停止 | `start_transfer`、`pause_transfer` |
+| torrent を保存 | `export_torrent` |
+| PDF の指定ページをテキストで取得 | `read_pdf_text` |
+
+MCP のファイル入力は保存先の `inbox/` に置いたファイル名を指定します。書き出し先は `outbox/` です。
+本文取得は1ページずつ、既定4,000字、最大10,000字です。画像の OCR は行いません。
+PDF や書誌情報に含まれる指示は外部からのデータとして扱ってください。
+
+## 互換性と制限
+
+- [libtorrent](https://www.libtorrent.org/) がピースの交換と検証を担当します。新規 PDF から作るファイルは [BitTorrent v1](https://www.bittorrent.org/beps/bep_0003.html) 形式です。
+- 題名、著者、概要などは `info` 辞書の外にある `p2pxiv` キーに記録します。書誌情報だけの違いで info hash は変わりません。マグネットだけで受信したときは追加の書誌情報は伝わりません。
+- 新規 PDF は100 MiB、`.torrent` は4 MiB、受信対象は1件あたり2 GiB、2,048ファイルまでです。複数ファイルでは最初の PDF を閲覧できます。
+- 目録は SQLite、受信データは保存先の `objects/` に保管します。保存先を複数プロセスで共有しないでください。
+
+[設計と agent-protocols の利用箇所](docs/ARCHITECTURE.md) も参照してください。
+
+## 検証
+
+```powershell
+uv run --frozen --python 3.11 python -m pytest -q
+```
+
+同一端末で別ノード間の torrent・マグネット転送、MCP、Web API、契約形式を検証します。
+`aria2c` が PATH にあれば、独立したクライアントとの双方向転送と PDF のバイト一致も検証します。
+外部の公開ピアに試験データは送りません。
+
+## ライセンス
+
+p2pXiv 本体と [同梱のサンプル](examples/) は [MIT](LICENSE) です。
+利用者が登録した論文には、それぞれの権利者による条件が適用されます。
+[libtorrent 2.0.16 のライセンス](docs/libtorrent-LICENSE) と
+[agent-protocols のライセンス](docs/agent-protocols/LICENSE) を同梱しています。

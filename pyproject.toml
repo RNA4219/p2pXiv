@@ -1,0 +1,33 @@
+[project]
+name = "p2pxiv"
+version = "0.1.0"
+license = "MIT"
+license-files = ["LICENSE"]
+description = "PDFをBitTorrentで配布するローカル論文ライブラリ"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "libtorrent==2.0.16",
+  "fastapi>=0.115,<1",
+  "uvicorn>=0.34,<1",
+  "python-multipart>=0.0.20,<1",
+  "pypdf>=6,<8",
+  "mcp>=1.24,<2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8,<10",
+    "httpx>=0.28,<1",
+    "jsonschema[format]>=4.22",
+]
+
+[tool.uv]
+package = false
+
+[[tool.uv.index]]
+url = "https://pypi.org/simple"
+default = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
