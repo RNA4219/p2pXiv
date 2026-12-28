@@ -42,6 +42,7 @@ const state = {items: [], info: null, category: '', statuses: new Set(), query: 
 let transferPage = false;
 let dialogOpener = null;
 let currentPaper = '';
+let reviewNetwork = '';
 let busy = false;
 let refreshVersion = 0;
 let pendingRefresh = false;
@@ -280,16 +281,16 @@ function dialogTrigger(node) {
 }
 
 function control(paper, fromDialog) {
+  if (['mismatch', 'missing', 'unreadable'].includes(paper.archive?.result)) {
+    return button(t('recheckZip'), 'btn', '', () => recheckZip(paper));
+  }
   const running = active(paper);
-  const label = t(running ? 'pause' : paper.progress === 1 ? 'startSeed' : 'startDownload');
+  const label = t(running ? 'pause' : !paper.has_torrent ? 'getMetadata' : paper.progress === 1 ? 'startSeed' : 'startDownload');
   const btn = button(label, fromDialog ? 'btn primary' : 'btn', running ? 'pause' : 'play', () => {
-    if (!fromDialog && !running && state.info?.network !== 'local') {
-      showPaper(paper, btn);
-      return;
-    }
-    changeTransfer(paper, running);
+    if (running) changeTransfer(paper, 'pause');
+    else reviewTransfer(paper, btn);
   });
-  if (!fromDialog && !running && state.info?.network !== 'local') dialogTrigger(btn);
+  if (!fromDialog && !running) dialogTrigger(btn);
   btn.disabled = !running && !state.info;
   return btn;
 }
@@ -335,12 +336,14 @@ function normalize(text) {
 
 function render() {
   if (!state.loaded) return;
+  renderArchives();
   const words = normalize(state.query).split(/\s+/).filter(Boolean);
   const results = state.items.filter(p => {
     if (transferPage) return true;
     if (state.category && category(p) !== state.category) return false;
     if (state.statuses.size && !state.statuses.has(p.status)) return false;
-    const haystack = normalize([p.title, p.authors, p.abstract, category(p), fieldLabel(category(p)), p.doi, p.id, p.license].join(' '));
+    const haystack = normalize([p.title, p.authors, p.abstract, category(p), fieldLabel(category(p)), p.doi, p.id,
+      p.license, p.archive?.expected].join(' '));
     return words.every(word => haystack.includes(word));
   });
   const order = $('order').value;
@@ -425,6 +428,7 @@ function reportProblem(message) {
 function showModal(title, opener) {
   dialogOpener = opener;
   currentPaper = '';
+  reviewNetwork = '';
   $('content').replaceChildren();
   $('actions').replaceChildren();
   modalProblem = null;
@@ -452,6 +456,7 @@ $('modal').addEventListener('close', () => {
     [...$('papers').children].find(el => el.dataset.id === currentPaper)?.querySelector('.title');
   (trigger || $('add')).focus({preventScroll: true});
   currentPaper = '';
+  reviewNetwork = '';
   $('content').replaceChildren();
   $('actions').replaceChildren();
   dialogOpener = null;
@@ -503,6 +508,7 @@ function renderMcp() {
       [t('defaultLocation'), create('code', '', 'data/mcp.token')]),
     create('p', 'hint', t('tokenHint'))
   );
+  if (state.info?.mcp_read_only) $('content').append(create('p', 'scopeNote', t('readOnlyMcp')));
 }
 
 function showPaper(paper, opener) {
@@ -512,12 +518,57 @@ function showPaper(paper, opener) {
 }
 
 function receivedZipPath(paper) {
+  if (paper?.archive && paper.archive.result !== 'verified') return '';
   if (!paper || paper.has_pdf || paper.progress !== 1 || !['seeding', 'paused', 'ready'].includes(paper.status)) return '';
   const name = paper.files?.length === 1 ? paper.files[0]?.name : null;
   return typeof name === 'string' && /\.zip$/i.test(name) ? 'objects/' + paper.id + '/' + name : '';
 }
 
+function archiveDate(value) {
+  return value ? new Date(value).toLocaleString(lang, {dateStyle: 'medium', timeStyle: 'medium'}) : '';
+}
+
+function archiveBadge(result) {
+  const labels = {pending: 'zipPending', checking: 'zipChecking', verified: 'zipVerified',
+    missing: 'zipMissing', unreadable: 'zipUnreadable', mismatch: 'zipMismatch'};
+  return create('span', 'zipState ' + result, t(labels[result] || 'zipPending'));
+}
+
+function renderArchives() {
+  const archives = state.items.filter(p => p.archive).sort((a, b) => Date.parse(b.created) - Date.parse(a.created));
+  $('archives').hidden = transferPage || !archives.length;
+  if ($('archives').hidden) return;
+  $('archiveTitle').textContent = t('zipHistory', {count: numeric(archives.length)});
+  const parent = $('archiveRows');
+  const selected = document.activeElement.closest('#archiveRows button')?.dataset.id;
+  const rows = archives.map(p => {
+    const row = dialogTrigger(button('', 'archiveRow', '', () => {
+      const item = state.items.find(item => item.id === p.id);
+      if (item) showPaper(item, row);
+    }));
+    row.dataset.id = p.id;
+    const summary = create('span', 'archiveName');
+    summary.append(create('strong', '', p.title || p.id), create('small', '',
+      archiveDate(p.created) + ' · ' + bytes(p.size) + ' · ' + p.archive.expected.slice(0, 12) + '…'));
+    row.append(summary, archiveBadge(p.archive.result));
+    return row;
+  });
+  parent.replaceChildren(...rows);
+  if (selected) rows.find(row => row.dataset.id === selected)?.focus({preventScroll: true});
+}
+
+async function recheckZip(paper) {
+  const result = await submit(paperPath(paper) + '/recheck');
+  if (!result) return;
+  render();
+  if ($('modal').open && currentPaper === paper.id) renderDetail(result);
+  refresh();
+}
+
 function renderDetail(paper) {
+  reviewNetwork = '';
+  $('modalTitle').dataset.i18n = 'paperDetails';
+  $('modalTitle').textContent = t('paperDetails');
   const body = $('content');
   const scroll = body.parentElement.scrollTop;
   const filesExpanded = body.querySelector(':scope > details')?.open;
@@ -527,6 +578,10 @@ function renderDetail(paper) {
     [t('status'), badge(paper)], [t('category'), fieldLabel(category(paper))],
     [t('dateAdded'), formatDate.format(new Date(paper.created))], [t('license'), paper.license], ['DOI', paper.doi],
     [t('size'), paper.size ? bytes(paper.size) : t('unknownSize')],
+    [t('zipCheck'), paper.archive ? archiveBadge(paper.archive.result) : null],
+    [t('zipSaved'), archiveDate(paper.archive?.saved_at)],
+    [t('zipChecked'), archiveDate(paper.archive?.checked_at)],
+    [t('zipExpected'), paper.archive && !paper.sha256 ? create('code', '', paper.archive.expected) : null],
     [t('zipPath'), zipPath ? create('code', '', zipPath) : null],
     ['Info hash', create('code', '', paper.id)], ['SHA-256', paper.sha256 ? create('code', '', paper.sha256) : null],
   );
@@ -550,10 +605,99 @@ function renderDetail(paper) {
   $('actions').replaceChildren();
   if (paper.has_pdf) $('actions').append(downloadLink(paper, 'pdf', t('openPdf')));
   if (paper.has_torrent) $('actions').append(downloadLink(paper, 'torrent', '.torrent'));
+  if (paper.archive?.result === 'verified') {
+    $('actions').append(button(t('recheckZip'), 'btn', '', () => recheckZip(paper)));
+  }
   const toggle = control(paper, true);
   $('actions').append(toggle);
   if (focus) ([...$('actions').children].find(el => el.textContent === focus) || toggle).focus({preventScroll: true});
   body.parentElement.scrollTop = scroll;
+}
+
+function renderStorage() {
+  const section = $('storage');
+  const storage = state.info?.storage;
+  section.hidden = !transferPage || !storage;
+  if (section.hidden) return;
+  section.replaceChildren();
+  for (const [label, key] of [['freeSpace', 'free'], ['reservedSpace', 'reserved'], ['availableSpace', 'available']]) {
+    const metric = create('div', '', t(label));
+    metric.append(create('strong', '', bytes(storage[key])));
+    section.append(metric);
+  }
+  if (storage.free == null) section.append(create('p', 'failure', t('spaceUnavailable')));
+  else if (storage.free < storage.reserved) section.append(create('p', 'failure', t('lowSpace')));
+  if (storage.unknown) section.append(create('p', 'hint', t('unknownDownloads', {count: numeric(storage.unknown)})));
+}
+
+function updateBudget(paper) {
+  const budget = $('budget');
+  const confirm = $('confirmTransfer');
+  if (!budget || !confirm || !paper) return;
+  const available = state.info?.storage?.available;
+  const needed = paper.remaining;
+  let warning = '';
+  if (paper.has_torrent && needed !== 0) {
+    if (!Number.isFinite(available) || !Number.isFinite(needed)) warning = 'spaceUnavailable';
+    else if (needed > available) warning = 'lowSpace';
+  }
+  confirm.disabled = busy || Boolean(warning) || !reviewNetwork || reviewNetwork !== state.info?.network;
+  budget.replaceChildren();
+  if (paper.has_torrent && needed > 0) {
+    budget.append(t('spaceNeeded', {needed: bytes(needed), available: bytes(available)}));
+  }
+  if (warning) budget.append(create('p', 'failure', t(warning)));
+}
+
+function reviewTransfer(paper, opener) {
+  if (!$('modal').open) showModal('reviewTransfer', opener);
+  currentPaper = paper.id;
+  reviewNetwork = state.info?.network || '';
+  modalProblem = null;
+  $('problem').textContent = '';
+  modalNotice('');
+  renderReview(paper);
+  $('content').parentElement.scrollTop = 0;
+  $('actions').querySelector('button').focus({preventScroll: true});
+}
+
+function renderReview(paper) {
+  $('modalTitle').dataset.i18n = 'reviewTransfer';
+  $('modalTitle').textContent = t('reviewTransfer');
+  const body = $('content');
+  body.replaceChildren(create('h3', '', paper.title || paper.id),
+    fieldsList([t('scope'), networkLabel()], [t('totalSize'), paper.has_torrent ? bytes(paper.size) : t('unknownSize')],
+      ['Info hash', create('code', '', paper.id)]),
+    create('p', 'scopeNote ' + reviewNetwork, transferHint()));
+  if (paper.has_torrent) {
+    const files = create('ul', 'reviewFiles');
+    files.tabIndex = 0;
+    for (const file of paper.files) {
+      const item = create('li');
+      item.append(create('bdi', '', file.name), create('span', '', bytes(file.size)));
+      files.append(item);
+    }
+    body.append(create('h4', '', t('files', {count: numeric(paper.files.length)})), files);
+  } else {
+    body.append(create('p', '', t(paper.metadata_only ? 'waitingMetadata' : 'metadataHint')));
+  }
+  if (paper.metadata_only) {
+    $('actions').replaceChildren(button(t('pause'), 'btn', 'pause', () => changeTransfer(paper, 'pause')));
+    return;
+  }
+  const budget = create('div');
+  budget.id = 'budget';
+  budget.setAttribute('role', 'status');
+  body.append(budget, create('p', 'hint', t('reviewSaved')));
+  const label = !paper.has_torrent ? 'getMetadata' : paper.remaining === 0 ? 'startSeed' : 'startDownload';
+  const confirm = button(t(label), 'btn primary', 'play', () => {
+    if (reviewNetwork && reviewNetwork === state.info?.network) {
+      changeTransfer(paper, paper.has_torrent ? 'start' : 'metadata');
+    }
+  });
+  confirm.id = 'confirmTransfer';
+  $('actions').replaceChildren(button(t('cancelReview'), 'btn', '', dismiss), confirm);
+  updateBudget(paper);
 }
 
 function setBusy(value) {
@@ -566,7 +710,7 @@ function setBusy(value) {
     $('problem').textContent = '';
     showWarning(null);
   }
-  for (const item of document.querySelectorAll('#actions button, .methods button, #papers .controls button, #add, #connect')) {
+  for (const item of document.querySelectorAll('#actions button, .methods button, #papers .controls button, #archiveRows button, #add, #connect')) {
     if (busy && !item.disabled) {
       item.disabled = true;
       item.dataset.busy = '1';
@@ -596,11 +740,21 @@ async function submit(url, body) {
   }
 }
 
-async function changeTransfer(paper, pause) {
-  const result = await submit(paperPath(paper) + (pause ? '/pause' : '/start'));
-  if (!result) return;
+async function changeTransfer(paper, action) {
+  const pause = action === 'pause';
+  const suffix = pause ? '/pause' : '/' + action + '?network=' + encodeURIComponent(reviewNetwork);
+  const result = await submit(paperPath(paper) + suffix);
+  if (!result) {
+    refresh();
+    return;
+  }
   filters();
   render();
+  if (action === 'metadata') {
+    renderReview(result);
+    refresh();
+    return;
+  }
   const message = pause ? 'pausedNotice' : 'startedNotice';
   if ($('modal').open && currentPaper === paper.id) {
     renderDetail(result);
@@ -645,8 +799,8 @@ function addPaper(opener) {
     for (const panel of form.querySelectorAll('[data-panel]')) panel.disabled = panel.hidden = panel.dataset.panel !== mode;
     modalProblem = null;
     $('problem').textContent = '';
-    form.elements.start.checked = false;
-    form.elements.start.disabled = !state.info;
+    form.elements.review.checked = false;
+    form.elements.review.disabled = !state.info;
     updateAddLabels();
   }
   choose(mode);
@@ -654,6 +808,8 @@ function addPaper(opener) {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const data = new FormData(form);
+    const review = data.has('review');
+    data.delete('review');
     const firstField = form.querySelector('fieldset:not([hidden]) :is(input,textarea)');
     const file = data.get('file');
     firstField.removeAttribute('aria-invalid');
@@ -674,8 +830,11 @@ function addPaper(opener) {
     if (!result) return;
     $('order').value = 'newest';
     clearFilters();
-    dismiss();
-    notify('addedNotice');
+    if (review && state.info) reviewTransfer(result, opener);
+    else {
+      dismiss();
+      notify('addedNotice');
+    }
     refresh();
   });
 }
@@ -715,6 +874,7 @@ function route(resetScroll = true) {
   $('toggleFilters').hidden = transferPage;
   $('headline').textContent = transferPage ? t('transfers') : t('headline');
   $('summary').hidden = !transferPage;
+  renderStorage();
   document.title = (transferPage ? t('transfers') : t('library')) + ' · p2pXiv';
   render();
   if (resetScroll) window.scrollTo(0, 0);
@@ -724,15 +884,27 @@ window.addEventListener('hashchange', () => route());
 function updateViews(items, info) {
   const previous = state.items;
   const scopeChanged = info?.network !== state.info?.network;
+  const mcpChanged = info?.mcp_read_only !== state.info?.mcp_read_only;
   const changed = !state.loaded || JSON.stringify(previous) !== JSON.stringify(items);
   state.items = items;
   state.info = info;
   state.loaded = true;
   updateNetworkLabels();
+  renderStorage();
+  if (mcpChanged && $('modal').open && $('modalTitle').dataset.i18n === 'mcpTitle') renderMcp();
   if (scopeChanged && $('submitPaper')) {
-    $('submitPaper').elements.start.checked = false;
-    $('submitPaper').elements.start.disabled = !info;
+    $('submitPaper').elements.review.checked = false;
+    $('submitPaper').elements.review.disabled = !info;
     $('startHint').textContent = transferHint();
+  }
+  if (reviewNetwork && $('modal').open) {
+    const paper = items.find(item => item.id === currentPaper);
+    if (!paper) dismiss();
+    else if (scopeChanged || (active(paper) && !paper.metadata_only) || (paper.status === 'error' && !$('budget'))) {
+      renderDetail(paper);
+    } else if (paper.has_torrent && !$('budget')) renderReview(paper);
+    else if (!paper.metadata_only && !$('budget')) renderDetail(paper);
+    else updateBudget(paper);
   }
   if (!changed && !scopeChanged) return;
   const selected = document.activeElement;
@@ -743,11 +915,12 @@ function updateViews(items, info) {
     [...filterGroup.querySelectorAll('[data-key]')].find(el => el.dataset.key === selectedFilter)?.focus({preventScroll: true});
   }
   render();
-  if ($('modal').open && currentPaper) {
+  if ($('modal').open && currentPaper && !reviewNetwork) {
     const p = items.find(p => p.id === currentPaper);
     const prev = previous.find(p => p.id === currentPaper);
     if (p && (scopeChanged || p.status !== prev?.status || p.has_torrent !== prev?.has_torrent ||
-      p.has_pdf !== prev?.has_pdf || receivedZipPath(p) !== receivedZipPath(prev))) renderDetail(p);
+      p.has_pdf !== prev?.has_pdf || receivedZipPath(p) !== receivedZipPath(prev) ||
+      p.archive?.result !== prev?.archive?.result || p.archive?.checked_at !== prev?.archive?.checked_at)) renderDetail(p);
   }
 }
 
@@ -802,7 +975,10 @@ function setLanguage(next, remember = false) {
     if ($('submitPaper')) updateAddLabels();
     else if (currentPaper) {
       const current = state.items.find(item => item.id === currentPaper);
-      if (current) renderDetail(current);
+      if (current) {
+        if (reviewNetwork) renderReview(current);
+        else renderDetail(current);
+      }
     } else renderMcp();
     $('problem').textContent = messageText(modalProblem);
     modalNotice($('modalNotice').dataset.key, copiedKey);

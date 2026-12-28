@@ -81,6 +81,12 @@
         <svg id="mesh" aria-hidden="true" viewBox="0 0 495 224"></svg>
       </section>
       <div role="alert" id="warning"></div>
+      <section id="storage" hidden></section>
+      <details id="archives" hidden>
+        <summary id="archiveTitle"></summary>
+        <p class="hint" data-i18n="archiveHint"></p>
+        <div id="archiveRows"></div>
+      </details>
       <div id="layout">
         <button id="toggleFilters" class="btn" type="button" aria-expanded="false" aria-controls="filters"><svg class="icon" aria-hidden="true"><use href="#filter"/></svg><span data-i18n="filters">絞り込み</span></button>
         <aside id="filters" data-label="filters" aria-label="絞り込み">
@@ -149,7 +155,7 @@
       <fieldset data-panel="magnet" hidden disabled>
         <label><span data-i18n="magnetRequired">マグネットリンク（必須）</span><textarea rows="4" name="magnet" placeholder="magnet:?xt=urn:btih:…" required spellcheck="false"></textarea></label>
       </fieldset>
-      <label class="check"><input type="checkbox" name="start" value="true"><span id="startLabel">登録後すぐに配布を開始する</span></label>
+      <label class="check"><input type="checkbox" name="review" value="true"><span id="startLabel">登録後に配布内容を確認する</span></label>
       <p class="hint" id="startHint"></p>
     </form>
   </template>

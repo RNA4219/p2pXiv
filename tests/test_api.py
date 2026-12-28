@@ -18,6 +18,8 @@ MAGNET = f"magnet:?xt=urn:btih:{ID}"
 
 
 class StubNode:
+    public = False
+
     def __init__(self, root):
         self.root = root
         (root / "inbox").mkdir()
@@ -48,6 +50,14 @@ class StubNode:
 
     def action(self, id, action):
         self.calls.append((id, action))
+        return ITEM
+
+    def request_metadata(self, id):
+        self.calls.append((id, "metadata"))
+        return ITEM
+
+    def recheck_archive(self, id):
+        self.calls.append((id, "recheck"))
         return ITEM
 
     def pdf(self, id):
@@ -84,16 +94,91 @@ def call(client, name, **args):
     return rpc(client, "tools/call", name=name, arguments=args)
 
 
+def test_browser_policy_and_local_assets(client):
+    index = client.get("/")
+    assert index.status_code == 200
+    policy = set(index.headers["content-security-policy"].split("; "))
+    assert {"default-src 'none'", "script-src 'self'", "style-src 'self'", "connect-src 'self'",
+            "base-uri 'none'", "object-src 'none'", "form-action 'self'", "frame-ancestors 'self'"} <= policy
+    for path in ("/static/app.js", "/static/style.css"):
+        assert path in index.text
+        asset = client.get(path)
+        assert asset.status_code == 200 and asset.content
+        assert asset.headers["cross-origin-resource-policy"] == "same-origin"
+
+
+@pytest.mark.parametrize("method,path,status", [
+    ("GET", "/", 200), ("GET", "/api/status", 200), ("GET", "/mcp", 401),
+    ("POST", "/api/publish", 403), ("GET", "/unknown", 404),
+])
+def test_response_headers(client, method, path, status):
+    response = client.request(method, path)
+    assert response.status_code == status
+    headers = response.headers
+    assert headers.get_list("cache-control") == ["no-store"]
+    assert headers["x-content-type-options"] == "nosniff"
+    assert headers["referrer-policy"] == "no-referrer"
+    assert headers["x-frame-options"] == "SAMEORIGIN"
+    assert headers["cross-origin-resource-policy"] == "same-origin"
+    assert "camera=()" in headers["permissions-policy"]
+    assert len(headers.get_list("content-security-policy")) == 1
+    assert "default-src 'none'" in headers["content-security-policy"]
+    if status == 401:
+        assert headers["www-authenticate"] == "Bearer"
+
+
 def test_access_control(client, node):
     assert client.get("/api/status").json() == node.status()
     assert client.get("/api/status", headers={"Host": "127.0.0.1.evil"}).status_code == 403
-    assert client.get("/api/status", headers={"Origin": "null"}).status_code == 403
+    denied = client.get("/api/status", headers={"Origin": "null"})
+    assert denied.status_code == 403 and denied.headers["cache-control"] == "no-store"
     url = f"/api/papers/{ID}/start"
     assert client.post(url).status_code == 403
     assert client.post(url, headers={**WRITE, "Origin": "http://127.0.0.1:8000"}).status_code == 403
     assert not node.calls
     with TestClient(create_app(node, token_hex()), base_url=HOST, client=("192.0.2.1", 6000)) as remote:
         assert remote.get("/", headers={"X-Forwarded-For": "127.0.0.1"}).status_code == 403
+
+
+def test_local_recheck(client, node):
+    url = f"/api/papers/{ID}/recheck"
+    assert client.post(url).status_code == 403
+    assert not node.calls
+    assert client.post(url, headers=WRITE).json() == ITEM
+    assert node.calls == [(ID, "recheck")]
+
+
+def test_review_scope_and_metadata(client, node):
+    url = f"/api/papers/{ID}/"
+    for operation in ("start", "metadata"):
+        assert client.post(url + operation + "?network=public", headers=WRITE).status_code == 409
+        assert client.post(url + operation + "?network=local").status_code == 403
+    assert not node.calls
+    assert client.post(url + "metadata?network=local", headers=WRITE).json() == ITEM
+    assert node.calls == [(ID, "metadata")]
+    assert client.post(url + "start?network=local", headers=WRITE).json() == ITEM
+    assert node.calls[-1] == (ID, "start")
+
+
+def test_read_only_mcp_preserves_web_actions(node):
+    token = token_hex()
+    app = create_app(node, token, mcp_read_only=True)
+    with TestClient(app, base_url=HOST, client=LOCAL) as client:
+        client.mcp_headers = {"Authorization": "Bearer " + token, "Accept": "application/json, text/event-stream"}
+        assert client.get("/mcp").status_code == 401
+        assert client.get("/api/status").json()["mcp_read_only"] is True
+        assert {t["name"] for t in rpc(client, "tools/list")["tools"]} == {
+            "node_status", "search_papers", "get_paper", "read_pdf_text",
+        }
+        assert call(client, "node_status")["structuredContent"] == node.status()
+        assert call(client, "search_papers", q="論文")["structuredContent"]["items"] == [ITEM]
+        assert call(client, "get_paper", id=ID)["structuredContent"] == ITEM
+        assert call(client, "read_pdf_text", id=ID)["structuredContent"]["pages"] == 1
+        assert call(client, "start_transfer", id=ID)["isError"]
+        assert call(client, "export_torrent", id=ID)["isError"]
+        assert not node.calls and not list((node.root / "outbox").iterdir())
+        assert client.post(f"/api/papers/{ID}/start?network=local", headers=WRITE).json() == ITEM
+        assert node.calls == [(ID, "start")]
 
 
 def test_stateless_mcp(client):
@@ -142,6 +227,8 @@ def test_file_responses_and_mcp_export(client, node):
     assert pdf.content.startswith(b"%PDF") and pdf.headers["content-disposition"].startswith("inline;")
     assert pdf.headers["x-content-type-options"] == "nosniff"
     assert "default-src 'none'" in pdf.headers["content-security-policy"]
+    assert "script-src" not in pdf.headers["content-security-policy"]
+    assert len(pdf.headers.get_list("content-security-policy")) == 1
     torrent = client.get(f"/api/papers/{ID}/torrent")
     assert torrent.headers["content-disposition"].startswith("attachment;")
     assert torrent.headers["content-type"] == "application/x-bittorrent"

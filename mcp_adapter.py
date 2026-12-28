@@ -32,7 +32,7 @@ def _text(path, page: int, max_chars: int):
         raise ValueError("PDF のページを読み取れません。ページ番号と暗号化の有無を確認してください。") from None
 
 
-def make_mcp(commands: "Commands", *, lang: str = "ja") -> FastMCP:
+def make_mcp(commands: "Commands", *, lang: str = "ja", read_only: bool = False) -> FastMCP:
     msg = MESSAGES[lang]
     node = commands.node
     # 壊れた PDF の診断で内容の一部が端末へ出力されるのを避ける。
@@ -40,7 +40,7 @@ def make_mcp(commands: "Commands", *, lang: str = "ja") -> FastMCP:
     server = FastMCP(
         "p2pXiv", stateless_http=True, json_response=True, streamable_http_path="/mcp",
         log_level="ERROR", max_request_body_size=65536,
-        instructions=msg["instructions"],
+        instructions=msg["instructions_read_only" if read_only else "instructions"],
         transport_security=TransportSecuritySettings(
             allowed_hosts=[f"{name}{port}" for name in ("127.0.0.1", "localhost") for port in ("", ":*")],
             allowed_origins=[f"http://{name}{port}" for name in ("127.0.0.1", "localhost") for port in ("", ":*")],
@@ -62,6 +62,18 @@ def make_mcp(commands: "Commands", *, lang: str = "ja") -> FastMCP:
     @server.tool(annotations=read, description=msg["get_paper"])
     async def get_paper(id: str) -> dict[str, Any]:
         return await commands.run(commands.paper, node.get, id)
+
+    @server.tool(annotations=read, description=msg["read_pdf_text"])
+    async def read_pdf_text(
+        id: str, page: Annotated[int, Field(ge=1)] = 1,
+        max_chars: Annotated[int, Field(ge=1, le=10000)] = 4000,
+    ) -> dict[str, Any]:
+        path = await commands.run(commands.paper, node.pdf, id)
+        return await commands.run(_text, path, page, max_chars)
+
+    # 参照専用モードでは上の4ツールだけを登録する。
+    if read_only:
+        return server
 
     @server.tool(annotations=read, description=msg["search_cases"])
     async def search_cases(
@@ -105,13 +117,5 @@ def make_mcp(commands: "Commands", *, lang: str = "ja") -> FastMCP:
     @server.tool(annotations=write, description=msg["export_torrent"])
     async def export_torrent(id: str) -> dict[str, Any]:
         return await commands.run(commands.export, id)
-
-    @server.tool(annotations=read, description=msg["read_pdf_text"])
-    async def read_pdf_text(
-        id: str, page: Annotated[int, Field(ge=1)] = 1,
-        max_chars: Annotated[int, Field(ge=1, le=10000)] = 4000,
-    ) -> dict[str, Any]:
-        path = await commands.run(commands.paper, node.pdf, id)
-        return await commands.run(_text, path, page, max_chars)
 
     return server

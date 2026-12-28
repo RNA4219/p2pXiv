@@ -61,7 +61,9 @@ test('事例集の更新は公開モードで明示的に確認し、受信済�
 
 test('既知のAPIエラーを翻訳し、利用者のデータや未知のエラーは原文を維持する', () => {
   const known = ['論文が見つかりません。', '同じTorrentがすでに登録されています。',
-    'ファイルサイズが上限を超えています。', 'title を 300 文字以内で入力してください。'];
+    'ファイルサイズが上限を超えています。', 'title を 300 文字以内で入力してください。',
+    '保存したZIPが見つかりません。', 'ZIPのSHA-256が一致しません。配布を停止しました。',
+    'ZIPを読み取れません。保存先を確認してください。'];
   for (const lang of langs) {
     for (const error of known) {
       const result = translateP2pError(error, lang);

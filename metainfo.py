@@ -107,6 +107,13 @@ def audit_web_seeds(raw: bytes, ti: lt.torrent_info) -> list[str]:
     return []
 
 
+def archive_digest(seeds: list[str], name: str) -> str:
+    """地元LLMの単一ZIPで、配布URLとファイル名が同じハッシュを示す場合だけ扱う。"""
+    if seeds and re.fullmatch(r"[0-9a-f]{64}\.zip", name) and seeds[0].endswith("/" + name):
+        return name[:-4]
+    return ""
+
+
 def read_magnet(uri: str):
     if not isinstance(uri, str) or len(uri) > 8192 or not uri.startswith("magnet:?"):
         raise ValueError("magnet:? から始まるリンクを指定してください。")

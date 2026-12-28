@@ -14,7 +14,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from python_multipart.exceptions import MultipartParseError
-from starlette.datastructures import Headers, UploadFile
+from starlette.datastructures import Headers, MutableHeaders, UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.routing import Route
 
@@ -27,6 +27,11 @@ if TYPE_CHECKING:
 
 
 STATIC = Path(__file__).with_name("static")
+UI_CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+    "connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'self'"
+)
+DOCUMENT_CSP = "default-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
 
 
 class Problem(Exception):
@@ -152,6 +157,20 @@ class LocalAccess:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
+
+        async def send_safe(message):
+            if message["type"] == "http.response.start":
+                response = MutableHeaders(scope=message)
+                response["x-content-type-options"] = "nosniff"
+                response["referrer-policy"] = "no-referrer"
+                response["x-frame-options"] = "SAMEORIGIN"
+                response["cache-control"] = "no-store"
+                response["cross-origin-resource-policy"] = "same-origin"
+                response["permissions-policy"] = "camera=(), microphone=(), geolocation=()"
+                mime = response.get("content-type", "").partition(";")[0].lower()
+                response.setdefault("content-security-policy", UI_CSP if mime == "text/html" else DOCUMENT_CSP)
+            await send(message)
+
         headers = Headers(scope=scope)
         peer = scope.get("client")
         host = headers.get("host", "").lower()
@@ -163,26 +182,16 @@ class LocalAccess:
             or (origin and origin != [f"{scope['scheme']}://{host}"])
         ):
             error = JSONResponse({"detail": "ローカルからのみ利用できます。"}, 403)
-            return await error(scope, receive, send)
+            return await error(scope, receive, send_safe)
         if scope["path"] == "/mcp":
             auth = headers.getlist("authorization")
             if len(auth) != 1 or not secrets.compare_digest(auth[0].encode("latin-1"), self.credential):
                 error = JSONResponse({"detail": "MCP 認証が必要です。"}, 401,
                                      headers={"WWW-Authenticate": "Bearer"})
-                return await error(scope, receive, send)
+                return await error(scope, receive, send_safe)
         elif scope["method"] not in ("GET", "HEAD") and headers.getlist("x-p2pxiv") != ["1"]:
             error = JSONResponse({"detail": "操作を確認できません。"}, 403)
-            return await error(scope, receive, send)
-
-        async def send_safe(message):
-            if message["type"] == "http.response.start":
-                message["headers"].extend([
-                    (b"x-content-type-options", b"nosniff"),
-                    (b"referrer-policy", b"no-referrer"),
-                    (b"x-frame-options", b"SAMEORIGIN"),
-                    (b"cache-control", b"no-store"),
-                ])
-            await send(message)
+            return await error(scope, receive, send_safe)
 
         await self.app(scope, receive, send_safe)
 
@@ -225,11 +234,11 @@ async def _form(request: Request, limit: int, allowed: tuple[str, ...]):
         await form.close()
 
 
-def create_app(node: "Node", token: str, *, lang: str = "ja") -> FastAPI:
+def create_app(node: "Node", token: str, *, lang: str = "ja", mcp_read_only: bool = False) -> FastAPI:
     if not token.strip() or not token.isascii() or not token.isprintable():
         raise ValueError("MCP トークンを確認してください。")
     commands = Commands(node)
-    mcp = make_mcp(commands, lang=lang)
+    mcp = make_mcp(commands, lang=lang, read_only=mcp_read_only)
     mcp_app = mcp.streamable_http_app()
 
     @asynccontextmanager
@@ -253,7 +262,8 @@ def create_app(node: "Node", token: str, *, lang: str = "ja") -> FastAPI:
 
     @app.get("/api/status")
     async def status():
-        return await commands.run(node.status)
+        info = await commands.run(node.status)
+        return {**info, "mcp_read_only": True} if mcp_read_only else info
 
     @app.get("/api/papers")
     async def papers(q: str = ""):
@@ -301,12 +311,27 @@ def create_app(node: "Node", token: str, *, lang: str = "ja") -> FastAPI:
                 return await commands.run(commands.import_file, file.filename, start, file.file)
             return await commands.run(commands.magnet, magnet, start)
 
+    def check_scope(network: str):
+        if network != ("public" if node.public else "local"):
+            raise Problem("配布範囲が変わりました。一覧を更新してください。", 409)
+
+    @app.post("/api/papers/{id}/metadata")
+    async def metadata(id: str, network: str):
+        check_scope(network)
+        return await commands.run(commands.paper, node.request_metadata, id)
+
     @app.post("/api/papers/{id}/start")
-    async def start(id: str):
+    async def start(id: str, network: str | None = None):
+        if network is not None:
+            check_scope(network)
         return await commands.run(commands.paper, node.action, id, "start")
 
     @app.post("/api/papers/{id}/pause")
     async def pause(id: str):
         return await commands.run(commands.paper, node.action, id, "pause")
+
+    @app.post("/api/papers/{id}/recheck")
+    async def recheck(id: str):
+        return await commands.run(commands.paper, node.recheck_archive, id)
 
     return app

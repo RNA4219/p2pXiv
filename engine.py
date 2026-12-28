@@ -8,16 +8,42 @@ import shutil
 import sqlite3
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
 import libtorrent as lt
 
-from metainfo import (MAX_META, audit_web_seeds, check_files, create_pdf, identifier, read_magnet,
+from metainfo import (MAX_META, archive_digest, audit_web_seeds, check_files, create_pdf, identifier, read_magnet,
                       read_torrent, sha256, trackers)
 
 FLAGS = lt.torrent_flags
+LOW_SPACE = "保存先の空き容量が不足しています。他の受信を一時停止するか、空き容量を増やしてください。"
+NO_SPACE_INFO = "保存先の空き容量を確認できません。"
+ARCHIVE_ERRORS = {
+    "missing": "保存したZIPが見つかりません。",
+    "mismatch": "ZIPのSHA-256が一致しません。配布を停止しました。",
+    "unreadable": "ZIPを読み取れません。保存先を確認してください。",
+}
+
+
+def _check_archive(path, expected, size):
+    """ZIPを展開せず、照合中にファイルが変わった場合も成功扱いしない。"""
+    try:
+        before = path.lstat()
+        if path.is_symlink() or not path.is_file():
+            return "unreadable"
+        if before.st_size != size or sha256(path) != expected:
+            return "mismatch"
+        after = path.lstat()
+        if not os.path.samestat(before, after) or before.st_mtime_ns != after.st_mtime_ns or after.st_size != size:
+            return "unreadable"
+        return "verified"
+    except FileNotFoundError:
+        return "missing"
+    except OSError:
+        return "unreadable"
 
 
 def make_session(port, public):
@@ -32,7 +58,8 @@ def make_session(port, public):
         "user_agent": "p2pXiv/0.1",
     }
     if not public:
-        settings.update(outgoing_interfaces=bind, dht_bootstrap_nodes="")
+        # 端末内では情報取得後の再開を、明示ピアへの再接続周期に合わせる。
+        settings.update(outgoing_interfaces=bind, dht_bootstrap_nodes="", min_reconnect_time=5)
     session = lt.session(settings)
     rules = lt.ip_filter()
     if not public:
@@ -77,14 +104,29 @@ class Node:
             torrent BLOB, uri TEXT, active INTEGER NOT NULL,
             sample INTEGER NOT NULL, digest TEXT NOT NULL DEFAULT '',
             verified INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '')""")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS archive_checks (
+            id TEXT PRIMARY KEY, saved_at TEXT, checked_at TEXT NOT NULL, result TEXT NOT NULL)""")
+        self.archives = {}
+        self.archive_jobs = {}
+        self.archive_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="p2pxiv-zip")
         self.session = make_session(port, public)
         self.handles = {}
         self.files = {}
         self.links = {}
         self.next_connect = {}
+        # 情報だけを取得する間は DB の active を 0 のままにし、再起動でも本体を受信しない。
+        self.metadata_requests = set()
+        self.pending_payload = set()
         self.stopping = threading.Event()
         for row in self.db.execute("SELECT * FROM papers"):
             self._restore(row)
+        for key, archive in self.archives.items():
+            if self._row(key)["verified"] or archive["checked_at"]:
+                self._queue_archive(key)
+        self._guard_space()
+        for row in self.db.execute("SELECT id FROM papers WHERE active=1 AND error=''"):
+            if row["id"] not in self.archive_jobs:
+                self.handles[row["id"]].resume()
         self.worker = threading.Thread(target=self._watch, daemon=True, name="p2pxiv-torrent")
         self.worker.start()
 
@@ -109,13 +151,17 @@ class Node:
 
     def _restore(self, row):
         key = row["id"]
+        expected = ""
         params = lt.add_torrent_params()
         if row["torrent"]:
             ti, files, meta = read_torrent(row["torrent"])
             # 元の .torrent は保存したまま、セッションに渡す Web Seed を毎回選び直す。
             ti.set_web_seeds([])
-            if self.public and row["uri"] is None:
-                params.url_seeds = audit_web_seeds(row["torrent"], ti)
+            if row["uri"] is None:
+                seeds = audit_web_seeds(row["torrent"], ti)
+                expected = archive_digest(seeds, ti.name())
+                if self.public:
+                    params.url_seeds = seeds
             params.ti = ti
             hashes = ti.info_hashes()
             if key not in (str(hashes.v1), str(hashes.v2)):
@@ -146,8 +192,109 @@ class Node:
         except Exception:
             raise ValueError("Torrentを読み込めません。登録済みか確認してください。") from None
         self.handles[key] = handle
-        if row["active"] and not row["error"]:
-            handle.resume()
+        if expected:
+            check = self.db.execute("SELECT * FROM archive_checks WHERE id=?", (key,)).fetchone()
+            self.archives[key] = dict(expected=expected, saved_at=check["saved_at"] if check else None,
+                                      checked_at=check["checked_at"] if check else None,
+                                      result=check["result"] if check else "pending")
+
+    def _queue_archive(self, key):
+        if key in self.archive_jobs:
+            return
+        archive = self.archives[key]
+        file = self.files[key][0]
+        self.handles[key].pause()
+        archive["result"] = "checking"
+        self.archive_jobs[key] = self.archive_pool.submit(
+            self._read_archive, key, file["name"], archive["expected"], file["size"])
+
+    def _read_archive(self, key, name, expected, size):
+        try:
+            path = self._path(key, name)
+        except (OSError, ValueError, RuntimeError):
+            return "unreadable"
+        return _check_archive(path, expected, size)
+
+    def _finish_archives(self):
+        for key, job in list(self.archive_jobs.items()):
+            if not job.done():
+                continue
+            result = "unreadable" if job.exception() else job.result()
+            archive = self.archives[key]
+            now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+            ok = result == "verified"
+            saved = archive["saved_at"] or (now if ok else None)
+            # 照合記録と配布可否を同じトランザクションで確定する。
+            with self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                self.db.execute("INSERT OR REPLACE INTO archive_checks VALUES (?,?,?,?)",
+                                (key, saved, now, result))
+                if ok:
+                    self.db.execute("UPDATE papers SET verified=1,digest=?,error='' WHERE id=?",
+                                    (archive["expected"], key))
+                else:
+                    self.db.execute("UPDATE papers SET verified=0,active=0,digest='',error=? WHERE id=?",
+                                    (ARCHIVE_ERRORS[result], key))
+            archive.update(result=result, saved_at=saved, checked_at=now)
+            del self.archive_jobs[key]
+            if ok and self._row(key)["active"]:
+                self.handles[key].resume()
+
+    def recheck_archive(self, key):
+        with self.lock:
+            row = self._row(key)
+            archive = self.archives.get(key)
+            if not archive or (not row["verified"] and not archive["checked_at"]):
+                raise ValueError("転送状態が変わりました。一覧を更新してください。")
+            self._queue_archive(key)
+            return self.get(key)
+
+    def _free_bytes(self):
+        try:
+            return shutil.disk_usage(self.root / "objects").free
+        except OSError:
+            return None
+
+    def _remaining(self, key, status):
+        if not self.files[key]:
+            return None
+        if status.is_seeding:
+            return 0
+        return max(0, sum(f["size"] for f in self.files[key]) - status.total_wanted_done)
+
+    def _downloads(self, states=None):
+        # 呼び出し元で lock を保持。ファイル情報未取得のマグネットは確定時に再判定する。
+        rows = self.db.execute("SELECT id FROM papers WHERE active=1 AND verified=0 ORDER BY created DESC, id")
+        result = {}
+        for (key,) in rows:
+            status = states[key] if states is not None else self.handles[key].status()
+            result[key] = self._remaining(key, status)
+        return result
+
+    def _ensure_space(self, required, key=None):
+        if not required:
+            return
+        free = self._free_bytes()
+        if free is None:
+            raise ValueError(NO_SPACE_INFO)
+        reserved = sum(size or 0 for other, size in self._downloads().items() if other != key)
+        if required + reserved > free:
+            raise ValueError(LOW_SPACE)
+
+    def _guard_space(self):
+        downloads = self._downloads()
+        needed = sum(size or 0 for size in downloads.values())
+        if not needed:
+            return
+        free = self._free_bytes()
+        # 他のアプリなどで空きが減ったときも、収まるまで新しい受信から停止する。
+        for key, size in downloads.items():
+            if not size or (free is not None and needed <= free):
+                continue
+            self.handles[key].pause()
+            self.db.execute("UPDATE papers SET active=0,error=? WHERE id=?",
+                            (NO_SPACE_INFO if free is None else LOW_SPACE, key))
+            needed -= size
 
     def _register(self, key, meta, raw, uri, start, sample=False, digest=""):
         created = datetime.now(timezone.utc).isoformat(timespec="microseconds")
@@ -160,6 +307,8 @@ class Node:
         except Exception:
             self.db.execute("DELETE FROM papers WHERE id=?", (key,))
             raise
+        if start:
+            self.handles[key].resume()
         return self.get(key)
 
     def publish(self, path, meta, start=False, *, sample=False):
@@ -176,6 +325,7 @@ class Node:
                 if sha256(target) != digest:
                     raise ValueError("保存済みのデータと一致しません。")
             else:
+                self._ensure_space(files[0]["size"])
                 temp = target.with_name(".importing")
                 try:
                     with temp.open("xb") as dst, path.open("rb") as src:
@@ -188,8 +338,9 @@ class Node:
             return self._register(key, normalized, raw, None, start, sample, digest)
 
     def add(self, source, start=False):
+        files = []
         if isinstance(source, bytes):
-            ti, _, meta = read_torrent(source)
+            ti, files, meta = read_torrent(source)
             key, raw, uri = identifier(ti.info_hashes()), source, None
         else:
             params, meta = read_magnet(source)
@@ -197,7 +348,20 @@ class Node:
         with self.lock:
             if key in self.handles:
                 raise ValueError("同じTorrentがすでに登録されています。")
+            if raw and start:
+                self._ensure_space(sum(f["size"] for f in files))
             return self._register(key, meta, raw, uri, start)
+
+    def request_metadata(self, key):
+        with self.lock:
+            row = self._row(key)
+            if row["torrent"] or row["active"]:
+                raise ValueError("転送状態が変わりました。一覧を更新してください。")
+            self.db.execute("UPDATE papers SET error='' WHERE id=?", (key,))
+            self.metadata_requests.add(key)
+            self.next_connect.pop(key, None)
+            self.handles[key].resume()
+            return self.get(key)
 
     def _accept_metadata(self, key, handle):
         ti = handle.torrent_file()
@@ -214,8 +378,20 @@ class Node:
                         (raw, json.dumps(meta, ensure_ascii=False), key))
         self.files[key] = files
         self.links[key] = clean_magnet(hashes, ti.name())
-        handle.prioritize_files([4] * ti.num_files())
-        handle.unset_flags(FLAGS.default_dont_download | FLAGS.upload_mode)
+        # 本体の受信を許可する前に、Web での再確認と空き容量の判定を済ませる。
+        self.pending_payload.add(key)
+        if key in self.metadata_requests:
+            self.metadata_requests.discard(key)
+            handle.pause()
+            return
+        self._ensure_space(sum(f["size"] for f in files), key)
+        self._allow_payload(key, handle)
+
+    def _allow_payload(self, key, handle):
+        if key in self.pending_payload:
+            handle.prioritize_files([4] * handle.torrent_file().num_files())
+            handle.unset_flags(FLAGS.default_dont_download | FLAGS.upload_mode)
+            self.pending_payload.discard(key)
 
     def _pdf_file(self, key):
         return next((f for f in self.files[key] if f["name"].lower().endswith(".pdf")), None)
@@ -232,30 +408,50 @@ class Node:
                 handle.connect_peer(address)
             self.next_connect[key] = time.monotonic() + 5
         if stat.is_seeding and not row["verified"] and self.files[key]:
+            if key in self.archives:
+                self._queue_archive(key)
+                return
             pdf = self._pdf_file(key)
             digest = sha256(self._path(key, pdf["name"])) if pdf else ""
             self.db.execute("UPDATE papers SET verified=1,digest=? WHERE id=?", (digest, key))
 
     def _watch(self):
+        next_space_check = 0
         while not self.stopping.wait(0.35):
             with self.lock:
                 self.session.pop_alerts()
-                rows = self.db.execute("SELECT id, verified, torrent IS NOT NULL AS torrent FROM papers WHERE active=1").fetchall()
+                self._finish_archives()
+                if time.monotonic() >= next_space_check:
+                    self._guard_space()
+                    next_space_check = time.monotonic() + 5
+                rows = self.db.execute(
+                    "SELECT id, active, verified, torrent IS NOT NULL AS torrent FROM papers "
+                    "WHERE active=1 OR (torrent IS NULL AND ?)", (bool(self.metadata_requests),)
+                ).fetchall()
                 for row in rows:
                     key = row["id"]
+                    if key in self.archive_jobs:
+                        continue
+                    if not row["active"] and key not in self.metadata_requests:
+                        continue
                     handle = self.handles[key]
                     try:
                         self._tick(key, handle, row)
                     except Exception as exc:
                         handle.pause()
+                        self.metadata_requests.discard(key)
                         message = str(exc) if isinstance(exc, ValueError) else "転送処理に失敗しました。"
                         self.db.execute("UPDATE papers SET active=0,error=? WHERE id=?", (message, key))
 
     def _view(self, row):
         key = row["id"]
         stat = self.handles[key].status()
-        if row["error"]:
+        if key in self.archive_jobs:
+            state = "checking"
+        elif row["error"]:
             state = "error"
+        elif key in self.metadata_requests:
+            state = "metadata"
         elif not row["active"]:
             state = "paused"
         elif not self.files[key]:
@@ -273,10 +469,13 @@ class Node:
             p = self._path(key, pdf["name"])
             available = p.is_file() and p.stat().st_size == pdf["size"]
         return dict(json.loads(row["meta"]), id=key, created=row["created"], status=state,
-                    progress=1.0 if row["verified"] else stat.progress if self.files[key] else 0.0,
+                    progress=1.0 if row["verified"] else stat.progress if self.files[key] and key not in self.pending_payload else 0.0,
+                    remaining=0 if row["verified"] else self._remaining(key, stat),
+                    metadata_only=key in self.metadata_requests,
                     size=sum(f["size"] for f in self.files[key]), peers=stat.num_peers,
                     down=stat.download_payload_rate, up=stat.upload_payload_rate,
-                    sha256=row["digest"], magnet=self.links[key], has_pdf=available,
+                    archive=dict(self.archives[key]) if key in self.archives else None,
+                    sha256="" if key in self.archive_jobs else row["digest"], magnet=self.links[key], has_pdf=available,
                     has_torrent=bool(row["torrent"]), error=row["error"],
                     sample=bool(row["sample"]), files=self.files[key])
 
@@ -293,22 +492,38 @@ class Node:
 
     def status(self):
         with self.lock:
-            states = [h.status() for h in self.handles.values()]
+            states = {key: h.status() for key, h in self.handles.items()}
+            downloads = self._downloads(states)
+            free = self._free_bytes()
+            reserved = sum(size or 0 for size in downloads.values())
+            storage = dict(free=free, reserved=reserved, available=None if free is None else max(0, free - reserved),
+                           unknown=len(self.metadata_requests) + sum(size is None for size in downloads.values()))
             return dict(network="public" if self.public else "local", port=self.session.listen_port(),
-                        peers=sum(s.num_peers for s in states),
-                        down=sum(s.download_payload_rate for s in states),
-                        up=sum(s.upload_payload_rate for s in states))
+                        storage=storage, peers=sum(s.num_peers for s in states.values()),
+                        down=sum(s.download_payload_rate for s in states.values()),
+                        up=sum(s.upload_payload_rate for s in states.values()))
 
     def action(self, id, action):
         if action not in ("start", "pause"):
             raise ValueError("開始または一時停止を選択してください。")
         with self.lock:
-            self._row(id)
+            row = self._row(id)
             handle = self.handles[id]
             if action == "start":
-                handle.resume()
+                if id in self.metadata_requests or id in self.archive_jobs:
+                    raise ValueError("転送状態が変わりました。一覧を更新してください。")
+                if id in self.archives and self.archives[id]["result"] in ARCHIVE_ERRORS:
+                    raise ValueError(ARCHIVE_ERRORS[self.archives[id]["result"]])
+                if not row["verified"]:
+                    self._ensure_space(self._remaining(id, handle.status()), id)
+                self._allow_payload(id, handle)
+                if id in self.archives and row["verified"]:
+                    self._queue_archive(id)
+                else:
+                    handle.resume()
                 self.next_connect.pop(id, None)
             else:
+                self.metadata_requests.discard(id)
                 handle.pause()
             self.db.execute("UPDATE papers SET active=?,error='' WHERE id=?", (int(action == "start"), id))
             return self.get(id)
@@ -342,6 +557,7 @@ class Node:
             return
         self.stopping.set()
         self.worker.join()
+        self.archive_pool.shutdown(wait=True, cancel_futures=True)
         with self.lock:
             self.session.pause()
             self.handles.clear()
