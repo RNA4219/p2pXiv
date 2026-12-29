@@ -26,7 +26,8 @@ def _port():
     pytest.fail("端末内の試験用ポートを確保できませんでした。")
 
 
-def test_delta_on_real_local_peers(tmp_path, monkeypatch):
+@pytest.mark.parametrize("reopen", [False, True])
+def test_delta_on_real_local_peers(tmp_path, monkeypatch, reopen):
     # 内容の長さを変えず 1 件だけ更新する。署名対象も torrent の構成も通常の目録と同じ。
     key = secrets.token_bytes(32)
     publisher = dht.public_key(key)
@@ -50,6 +51,10 @@ def test_delta_on_real_local_peers(tmp_path, monkeypatch):
         port = source.status()["port"]
         assert port and not source.public
         with closing(Node(tmp_path / "reader", port=_port(), peers=[("127.0.0.1", port)])) as reader:
+            if reopen:
+                # 接続先は端末内に限定したまま、公開時と同じ情報専用ハンドルの交換を行う。
+                assert not reader.session.get_settings()["enable_dht"]
+                monkeypatch.setattr(reader, "public", True)
             monkeypatch.setattr(transfer, "_release", record)
             with transfer.seed(source, old) as old_hash:
                 previous = transfer.download(reader, old_hash, lambda: False, timeout=25)
@@ -61,6 +66,9 @@ def test_delta_on_real_local_peers(tmp_path, monkeypatch):
                 assert transfer.make_torrent(received) == (infohash, torrent)
             assert reader.catalog_reserved == 0
             assert not list((reader.root / "objects").glob(".catalog-*"))
+    if reopen:
+        assert metrics[::2] == [0, 0]
+        metrics = metrics[1::2]
     assert metrics == [len(old), transfer.PIECE]
     print(f"full={metrics[0]} delta={metrics[1]} reused={len(new) - metrics[1]}")
 

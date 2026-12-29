@@ -107,6 +107,15 @@ def _reuse(handle, ti, previous, cancelled, deadline):
     until = min(time.monotonic() + 1.5, deadline)
     pending = set()
     try:
+        # 新しいハンドルの初期検査中に渡したピースは反映されない。
+        # 初期検査と再利用の待ち時間を合わせても既存の上限を超えない。
+        while time.monotonic() < until:
+            if cancelled():
+                raise InterruptedError("目録の同期を取り消しました。")
+            if handle.status().state not in (lt.torrent_status.checking_resume_data,
+                                             lt.torrent_status.checking_files):
+                break
+            time.sleep(0.02)
         for index, block in _matches(ti, previous):
             if cancelled():
                 raise InterruptedError("目録の同期を取り消しました。")
