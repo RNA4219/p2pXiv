@@ -19,8 +19,8 @@ from archive_checks import ArchiveChecks
 from catalog_store import CatalogStore
 from catalog_service import CatalogService
 from peer_discovery import PeerRetry, public_port
-from metainfo import (MAX_META, archive_digest, audit_web_seeds, check_files, create_pdf, identifier, read_magnet,
-                      read_torrent, sha256, trackers)
+from metainfo import (LIMITS, MAX_META, archive_digest, audit_web_seeds, check_files, create_pdf, identifier,
+                      read_magnet, read_torrent, sha256, trackers)
 
 FLAGS = lt.torrent_flags
 LOW_SPACE = "保存先の空き容量が不足しています。他の受信を一時停止するか、空き容量を増やしてください。"
@@ -301,7 +301,7 @@ class Node:
                     temp.unlink(missing_ok=True)
             return self._register(key, normalized, raw, None, start, sample, digest)
 
-    def add(self, source, start=False):
+    def add(self, source, start=False, *, catalog_item=None):
         files = []
         if isinstance(source, bytes):
             ti, files, meta = read_torrent(source)
@@ -309,6 +309,13 @@ class Node:
         else:
             params, meta = read_magnet(source)
             key, raw, uri = identifier(params.info_hashes), None, source
+        if catalog_item is not None:
+            # 取得時に選択した発行者の書誌だけを保存する。サイズとダイジェストは受信時に確定する。
+            if raw is not None or catalog_item["id"] != key:
+                raise ValueError("目録とマグネットリンクの識別子が一致しません。")
+            meta = {name: catalog_item[name] for name in LIMITS}
+            meta["catalog_source"] = dict(pubkey=catalog_item["pubkey"], label=catalog_item["source_label"],
+                                          seq=catalog_item["catalog_seq"], infohash=catalog_item["catalog_infohash"])
         with self.lock:
             if key in self.handles:
                 raise ValueError("同じTorrentがすでに登録されています。")
@@ -339,10 +346,14 @@ class Node:
         hashes = rebuilt.info_hashes()
         if key not in (str(hashes.v1), str(hashes.v2)):
             raise ValueError("受信したメタデータの識別子が一致しません。")
+        old = self._row(key)
+        saved = json.loads(old["meta"])
+        if "catalog_source" in saved:
+            # Torrent のファイル名は、選択した目録の題名・書誌を上書きしない。
+            meta = saved
         if self.public:
             # 情報専用の接続は配布元から upload-to-upload と判定されることがある。
             # 検証済みの情報で停止状態の転送を作り直し、切断済みピアの状態を引き継がない。
-            old = self._row(key)
             self.peer_retries.pop(handle, None)
             handle.pause()
             self.session.remove_torrent(handle)

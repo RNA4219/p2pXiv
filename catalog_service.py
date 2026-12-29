@@ -129,10 +129,7 @@ class CatalogService:
             item = self.store.get(paper_id, publisher_id(pubkey))
             prefix = "btih:" if len(paper_id) == 40 else "btmh:1220"
             uri = "magnet:?xt=urn:" + prefix + paper_id + "&dn=" + quote(item["title"], safe="")
-            with self.node.lock:
-                if paper_id in self.node.handles:
-                    raise ValueError("同じTorrentがすでに登録されています。")
-                return self.node.add(uri, start=False)
+            return self.node.add(uri, start=False, catalog_item=item)
 
     def publish(self, ids, recommendations, network, relations=None):
         if network != ("public" if self.node.public else "local"):
