@@ -11,6 +11,7 @@ from pathlib import Path
 import libtorrent as lt
 
 from catalog_format import MAX_CATALOG_BYTES
+from peer_discovery import PeerRetry
 
 NAME = "p2pxiv-catalog.json"
 PIECE = 64 * 1024
@@ -54,6 +55,7 @@ def _add(node, params, folder):
 
 def _release(node, handle):
     with node.lock:
+        node.peer_retries.pop(handle, None)
         handle.pause()
         node.session.remove_torrent(handle)
     # Windows では libtorrent のディスクスレッドが少し遅れてハンドルを解放する。
@@ -78,6 +80,8 @@ def seed(node, raw):
         params.ti = lt.torrent_info(torrent)
         handle = _add(node, params, folder)
         try:
+            with node.lock:
+                node._retry_discovery(handle, seed=True)
             yield infohash
         finally:
             _release(node, handle)
@@ -129,6 +133,7 @@ def download(node, infohash, cancelled, *, timeout=120, previous=None):
     deadline = time.monotonic() + timeout
     reserved = 0
     connect_at = 0
+    retry = PeerRetry() if node.public else None
     with _scratch(node) as folder:
         handle = _add(node, params, folder)
         try:
@@ -138,6 +143,8 @@ def download(node, infohash, cancelled, *, timeout=120, previous=None):
                 status = handle.status()
                 if status.errc.value():
                     raise OSError("目録の受信に失敗しました。")
+                if retry:
+                    retry.check(handle, status)
                 if status.has_metadata and not reserved:
                     ti = handle.torrent_file()
                     size = check_info(ti, infohash)
@@ -145,6 +152,15 @@ def download(node, infohash, cancelled, *, timeout=120, previous=None):
                         node._ensure_space(size)
                         node.catalog_reserved += size
                         reserved = size
+                    if node.public:
+                        # 検査済みの info だけを引き継ぎ、情報専用接続での切断履歴を破棄する。
+                        payload = lt.add_torrent_params()
+                        payload.ti = lt.torrent_info({b"info": lt.bdecode(ti.info_section())})
+                        payload.flags |= F.upload_mode
+                        _release(node, handle)
+                        handle = None
+                        handle = _add(node, payload, folder)
+                        connect_at = 0
                     handle.prioritize_files([4])
                     _reuse(handle, ti, previous, cancelled, deadline)
                     if cancelled():
@@ -171,4 +187,5 @@ def download(node, infohash, cancelled, *, timeout=120, previous=None):
         finally:
             with node.lock:
                 node.catalog_reserved -= reserved
-            _release(node, handle)
+            if handle is not None:
+                _release(node, handle)

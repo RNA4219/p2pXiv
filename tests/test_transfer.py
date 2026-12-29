@@ -10,15 +10,82 @@ import time
 from contextlib import closing, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import libtorrent as lt
 import pytest
 
+import catalog_transfer
+import engine
+import peer_discovery
 from engine import LOW_SPACE, NO_SPACE_INFO, Node
 from metainfo import create_pdf, read_torrent
 
 LOCAL = "127.0.0.1"
 SAMPLE = Path(__file__).resolve().parents[1] / "examples" / "01-torrent-delivery.pdf"
+
+
+def test_public_auto_port_and_reconnect_defaults(monkeypatch):
+    create = Mock()
+    monkeypatch.setattr(lt, "session", create)
+    pick = Mock(return_value=53111)
+    monkeypatch.setattr(engine, "public_port", pick)
+    engine.make_session(0, True)
+    settings = create.call_args.args[0]
+    assert settings["listen_interfaces"] == "0.0.0.0:53111"
+    assert settings["min_reconnect_time"] == 5
+    assert settings["enable_dht"] and settings["enable_outgoing_utp"]
+    engine.make_session(52345, True)
+    assert create.call_args.args[0]["listen_interfaces"] == "0.0.0.0:52345"
+    engine.make_session(0, False)
+    assert create.call_args.args[0]["listen_interfaces"] == "127.0.0.1:0"
+    pick.assert_called_once_with()
+
+
+def test_discovery_retries_only_while_disconnected(monkeypatch):
+    clock = SimpleNamespace(now=0)
+    monkeypatch.setattr(peer_discovery, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    handle = Mock()
+    state = SimpleNamespace(is_seeding=False, paused=False, announcing_to_dht=True, num_peers=0)
+    retry = peer_discovery.PeerRetry()
+    for now, peers in [(11, 0), (12, 1), (23, 0)]:
+        clock.now, state.num_peers = now, peers
+        retry.check(handle, state)
+    clock.now = 24
+    for key, value in [("paused", True), ("announcing_to_dht", False), ("is_seeding", True)]:
+        setattr(state, key, value)
+        blocked = peer_discovery.PeerRetry()
+        blocked.due = clock.now
+        blocked.check(handle, state)
+        if key != "announcing_to_dht":
+            assert blocked.remaining == 0
+        setattr(state, key, not value)
+    handle.force_dht_announce.assert_not_called()
+    for now, count in [(24, 1), (25, 1), (53, 1), (54, 2), (120, 2)]:
+        clock.now = now
+        retry.check(handle, state)
+        assert handle.force_dht_announce.call_count == count
+
+
+def test_public_seed_reannounce_stops_after_upload_or_deadline(monkeypatch):
+    clock = SimpleNamespace(now=0)
+    monkeypatch.setattr(peer_discovery, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    handle = Mock()
+    state = SimpleNamespace(is_seeding=True, paused=False, announcing_to_dht=True,
+                            num_peers=0, total_payload_upload=0)
+    seed = peer_discovery.PeerRetry(seed=True)
+    late = peer_discovery.PeerRetry(seed=True)
+    clock.now = 12
+    seed.check(handle, state)
+    state.total_payload_upload = 412
+    clock.now = 42
+    seed.check(handle, state)
+    state.total_payload_upload = 0
+    clock.now = 90
+    late.check(handle, state)
+    assert seed.remaining == late.remaining == 0
+    handle.force_dht_announce.assert_called_once_with()
 
 
 def wait_for(test, timeout=25):
@@ -150,7 +217,20 @@ def test_seeding_does_not_reserve_download_space(tmp_path, monkeypatch):
             node.publish(SAMPLE.with_name("02-file-checksums.pdf"), {})
 
 
-@pytest.mark.parametrize("kind", ["metainfo", "magnet", "review"])
+def test_catalog_reopens_after_metadata_on_loopback(tmp_path, monkeypatch):
+    raw = b'{"items":[]}'
+    with closing(Node(tmp_path / "one", port=free_port())) as a:
+        wait_for(lambda: a.status()["port"])
+        with closing(Node(tmp_path / "two", peers=[(LOCAL, a.status()["port"])])) as b:
+            # セッションは端末内限定のまま、公開時のハンドル交換を実行する。
+            assert not b.session.get_settings()["enable_dht"]
+            monkeypatch.setattr(b, "public", True)
+            with catalog_transfer.seed(a, raw) as infohash:
+                assert catalog_transfer.download(b, infohash, lambda: False, timeout=25) == raw
+            assert b.catalog_reserved == 0 and not b.session.get_torrents()
+
+
+@pytest.mark.parametrize("kind", ["metainfo", "magnet", "review", "public-review", "public-auto"])
 def test_exchange(tmp_path, kind, monkeypatch):
     # ピース境界をまたぐサイズの通信。原稿は書き換えない。
     file = tmp_path / "論文.pdf"
@@ -160,10 +240,14 @@ def test_exchange(tmp_path, kind, monkeypatch):
         key = s["id"]
         wait_for(lambda: a.status()["port"] and a.get(key)["status"] == "seeding")
         with closing(Node(tmp_path / "two", peers=[(LOCAL, a.status()["port"])])) as b:
+            if kind.startswith("public-"):
+                assert not b.session.get_settings()["enable_dht"]
+                monkeypatch.setattr(b, "public", True)
             item = b.add(a.torrent(key) if kind == "metainfo" else s["magnet"])
+            original = b.handles[key]
             assert item["status"] == "paused"
             assert not item["has_pdf"]
-            if kind == "review":
+            if kind.endswith("review"):
                 assert b.request_metadata(key)["metadata_only"]
                 wait_for(lambda: b.get(key)["has_torrent"])
                 preview = b.get(key)
@@ -176,6 +260,7 @@ def test_exchange(tmp_path, kind, monkeypatch):
                         b.action(key, "start")
             b.action(key, "start")
             assert received(b, key) == file.read_bytes()
+            assert (b.handles[key] != original) == kind.startswith("public-")
             assert str(lt.torrent_info(b.torrent(key)).info_hashes().v1) == key
             assert b.action(key, "pause")["status"] == "paused"
 

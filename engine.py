@@ -18,6 +18,7 @@ from archive_checks import ARCHIVE_ERRORS as ARCHIVE_ERRORS
 from archive_checks import ArchiveChecks
 from catalog_store import CatalogStore
 from catalog_service import CatalogService
+from peer_discovery import PeerRetry, public_port
 from metainfo import (MAX_META, archive_digest, audit_web_seeds, check_files, create_pdf, identifier, read_magnet,
                       read_torrent, sha256, trackers)
 
@@ -28,18 +29,21 @@ NO_SPACE_INFO = "保存先の空き容量を確認できません。"
 
 def make_session(port, public):
     bind = "0.0.0.0" if public else "127.0.0.1"
+    if public and not port:
+        port = public_port()
     settings = {
         "listen_interfaces": f"{bind}:{port}", "listen_system_port_fallback": False,
         "max_retry_port_bind": 0, "enable_dht": public, "enable_lsd": False,
         "enable_upnp": False, "enable_natpmp": False, "ssrf_mitigation": True,
         "enable_incoming_utp": public, "enable_outgoing_utp": public,
+        # ファイル情報取得後の一時停止で切断された配布元にも早めに再接続する。
+        "min_reconnect_time": 5,
         "allow_multiple_connections_per_ip": not public,
         "max_metadata_size": MAX_META, "connections_limit": 100,
         "user_agent": "p2pXiv/0.1",
     }
     if not public:
-        # 端末内では情報取得後の再開を、明示ピアへの再接続周期に合わせる。
-        settings.update(outgoing_interfaces=bind, dht_bootstrap_nodes="", min_reconnect_time=5)
+        settings.update(outgoing_interfaces=bind, dht_bootstrap_nodes="")
     session = lt.session(settings)
     rules = lt.ip_filter()
     if not public:
@@ -90,6 +94,7 @@ class Node:
         self.files = {}
         self.links = {}
         self.next_connect = {}
+        self.peer_retries = {}
         # 情報だけを取得する間は DB の active を 0 のままにし、再起動でも本体を受信しない。
         self.metadata_requests = set()
         self.pending_payload = set()
@@ -118,6 +123,10 @@ class Node:
         if row is None:
             raise KeyError("論文が見つかりません。")
         return row
+
+    def _retry_discovery(self, handle, *, seed=False):
+        if self.public:
+            self.peer_retries[handle] = PeerRetry(seed=seed)
 
     def _directory(self, key):
         directory = self.root / "objects" / key
@@ -243,6 +252,7 @@ class Node:
             if not size or (free is not None and needed + self.catalog_reserved <= free):
                 continue
             self.handles[key].pause()
+            self.peer_retries.pop(self.handles[key], None)
             self.db.execute("UPDATE papers SET active=0,error=? WHERE id=?",
                             (NO_SPACE_INFO if free is None else LOW_SPACE, key))
             needed -= size
@@ -260,6 +270,8 @@ class Node:
             raise
         if start:
             self.handles[key].resume()
+            if digest or uri:
+                self._retry_discovery(self.handles[key], seed=bool(digest))
         self._catalog_revision += 1
         return self.get(key)
 
@@ -311,6 +323,7 @@ class Node:
                 raise ValueError("転送状態が変わりました。一覧を更新してください。")
             self.db.execute("UPDATE papers SET error='' WHERE id=?", (key,))
             self.metadata_requests.add(key)
+            self._retry_discovery(self.handles[key])
             self.next_connect.pop(key, None)
             self.handles[key].resume()
             return self.get(key)
@@ -326,19 +339,38 @@ class Node:
         hashes = rebuilt.info_hashes()
         if key not in (str(hashes.v1), str(hashes.v2)):
             raise ValueError("受信したメタデータの識別子が一致しません。")
+        if self.public:
+            # 情報専用の接続は配布元から upload-to-upload と判定されることがある。
+            # 検証済みの情報で停止状態の転送を作り直し、切断済みピアの状態を引き継がない。
+            old = self._row(key)
+            self.peer_retries.pop(handle, None)
+            handle.pause()
+            self.session.remove_torrent(handle)
+            try:
+                self._restore(dict(old, torrent=raw))
+            except Exception:
+                self._restore(old)
+                raise
+            handle = self.handles[key]
         self.db.execute("UPDATE papers SET torrent=?,meta=? WHERE id=?",
                         (raw, json.dumps(meta, ensure_ascii=False), key))
         self.files[key] = files
         self.links[key] = clean_magnet(hashes, ti.name())
         self._catalog_revision += 1
         # 本体の受信を許可する前に、Web での再確認と空き容量の判定を済ませる。
-        self.pending_payload.add(key)
+        if not self.public:
+            self.pending_payload.add(key)
         if key in self.metadata_requests:
             self.metadata_requests.discard(key)
+            self.peer_retries.pop(handle, None)
             handle.pause()
             return
         self._ensure_space(sum(f["size"] for f in files), key)
-        self._allow_payload(key, handle)
+        if self.public:
+            handle.resume()
+            self._retry_discovery(handle)
+        else:
+            self._allow_payload(key, handle)
 
     def _allow_payload(self, key, handle):
         if key in self.pending_payload:
@@ -374,6 +406,14 @@ class Node:
         while not self.stopping.wait(0.35):
             with self.lock:
                 self.session.pop_alerts()
+                for handle, retry in list(self.peer_retries.items()):
+                    try:
+                        retry.check(handle, handle.status())
+                    except RuntimeError:
+                        # 再探索が使えなくても、通常の転送と監視は続ける。
+                        retry.remaining = 0
+                    if not retry.remaining:
+                        self.peer_retries.pop(handle, None)
                 self._finish_archives()
                 if time.monotonic() >= next_space_check:
                     self._guard_space()
@@ -392,7 +432,9 @@ class Node:
                     try:
                         self._tick(key, handle, row)
                     except Exception as exc:
+                        handle = self.handles[key]
                         handle.pause()
+                        self.peer_retries.pop(handle, None)
                         self.metadata_requests.discard(key)
                         message = str(exc) if isinstance(exc, ValueError) else "転送処理に失敗しました。"
                         self.db.execute("UPDATE papers SET active=0,error=? WHERE id=?", (message, key))
@@ -494,9 +536,12 @@ class Node:
                     self._queue_archive(id)
                 else:
                     handle.resume()
+                    if not row["active"] and (row["verified"] or row["uri"]):
+                        self._retry_discovery(handle, seed=bool(row["verified"]))
                 self.next_connect.pop(id, None)
             else:
                 self.metadata_requests.discard(id)
+                self.peer_retries.pop(handle, None)
                 handle.pause()
             self.db.execute("UPDATE papers SET active=?,error='' WHERE id=?", (int(action == "start"), id))
             return self.get(id)
