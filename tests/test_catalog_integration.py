@@ -34,6 +34,66 @@ def rpc(web, token, name, **arguments):
     return res.json()["result"]
 
 
+def selection(item):
+    return {field: item[field] for field in ("pubkey", "id", "catalog_seq", "catalog_infohash")}
+
+
+@pytest.mark.parametrize("via", ["web", "mcp"])
+def test_acquire_requires_the_reviewed_catalog_version(tmp_path, via):
+    token = secrets.token_hex()
+    publisher, paper_id = "b" * 64, "1" * 40
+    paper = dict(id=paper_id, title="同じ論文", license="CC BY 4.0", size=1, sha256="f" * 64)
+    with closing(Node(tmp_path)) as node, client(node, token) as web:
+        node.catalogs.subscribe(publisher)
+
+        def install(seq, papers):
+            raw = build_catalog(publisher, papers)
+            node.catalog_store.install(publisher, seq, make_torrent(raw)[0], raw)
+
+        def search():
+            if via == "web":
+                result = web.get(BASE + "/search").json()
+            else:
+                result = rpc(web, token, "search_catalog")["structuredContent"]
+            return result["items"][0]
+
+        def acquire(payload, expected):
+            if via == "web":
+                response = web.post(BASE + "/acquire", json=payload, headers=WRITE)
+                assert response.status_code == expected
+                if expected == 409:
+                    assert "再検索" in response.json()["detail"]
+                return response.json()
+            result = rpc(web, token, "acquire_paper", **payload)
+            assert result["isError"] == (expected != 200)
+            if expected == 409:
+                assert "再検索" in result["content"][0]["text"]
+            return result.get("structuredContent")
+
+        install(7, [paper])
+        reviewed = search()
+        assert reviewed["catalog_seq"] == 7 and reviewed["license"] == "CC BY 4.0"
+        chosen = selection(reviewed)
+        install(8, [dict(paper, license="All rights reserved")])
+        acquire(chosen, 409)
+        acquire(dict(chosen, catalog_seq=8), 409)  # 版番号だけを新しくしても不可
+        current = selection(search())
+        acquire(dict(current, catalog_seq=7), 409)
+        for missing in ("catalog_seq", "catalog_infohash"):
+            acquire({k: v for k, v in current.items() if k != missing}, 400)
+        acquire(dict(pubkey=publisher, id=paper_id), 400)
+        install(9, [])
+        acquire(current, 404)
+        assert node.search() == [] and not node.handles
+
+        install(10, [dict(paper, license="All rights reserved")])
+        chosen = selection(search())
+        saved = acquire(chosen, 200)
+        assert saved["status"] == "paused" and saved["license"] == "All rights reserved"
+        assert saved["catalog_source"]["seq"] == 10
+        assert saved["catalog_source"]["infohash"] == chosen["catalog_infohash"]
+
+
 def wait_for(func, timeout=28):
     until = time.monotonic() + timeout
     while time.monotonic() < until:
@@ -112,8 +172,9 @@ def test_catalog_transfer_web_and_mcp(tmp_path):
             assert info["versions"] == [{"pubkey": key, "version": 2, "previous": "1" * 40}]
             assert info["reviews"] == [{"pubkey": key, "kind": "verification", "text": "検収用の記録"}]
             assert reader.get(BASE + "/relations/" + "2" * 40).json()["cited_by"] == [{"pubkey": key, "id": paper["id"]}]
-            assert reader.post(BASE + "/acquire", json={"pubkey": key, "id": other["id"]}, headers=WRITE).status_code == 404
-            item = rpc(reader, token, "acquire_paper", id=paper["id"], pubkey=key)["structuredContent"]
+            chosen = selection(result["items"][0])
+            assert reader.post(BASE + "/acquire", json=dict(chosen, id=other["id"]), headers=WRITE).status_code == 404
+            item = rpc(reader, token, "acquire_paper", **chosen)["structuredContent"]
             assert item["status"] == "paused" and not item["has_pdf"]
             assert item["catalog_source"] == dict(pubkey=key, label="試験", seq=1, infohash=pub["infohash"])
             assert not item["sha256"] and item["size"] == 0
@@ -145,7 +206,9 @@ def test_catalog_book_survives_metadata_unsubscribe_and_restart(tmp_path):
             ih = make_torrent(raw)[0]
             node.catalog_store.install(pub, 7, ih, raw)
         source = dict(pubkey=publisher, label="取得時の購読名", seq=7, infohash=ih)
-        acquired = web.post(BASE + "/acquire", json={"pubkey": publisher, "id": key}, headers=WRITE).json()
+        variants = web.get(BASE + "/search").json()["items"][0]["variants"]
+        chosen = selection(next(v for v in variants if v["pubkey"] == publisher))
+        acquired = web.post(BASE + "/acquire", json=chosen, headers=WRITE).json()
         assert fields.items() <= acquired.items() and acquired["catalog_source"] == source
         assert acquired["status"] == "paused" and not acquired["sha256"] and acquired["size"] == 0
         assert "variants" not in acquired and "sources" not in acquired

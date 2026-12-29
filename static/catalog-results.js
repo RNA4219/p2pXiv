@@ -44,8 +44,9 @@ catalogParts.createResults = function ({
 
   function acquireAction(item, localIds) {
     if (item.pubkey === 'local' || localIds.has(item.id)) return create('span', 'badge', t('catalogRegistered'));
+    const {pubkey, id, catalog_seq, catalog_infohash} = item;
     const add = button(t('catalogAcquire'), 'btn', 'plus', () =>
-      post('acquire', {pubkey: item.pubkey, id: item.id}, 'catalogAcquired', () => {
+      post('acquire', {pubkey, id, catalog_seq, catalog_infohash}, 'catalogAcquired', () => {
         resultsTitle.focus({preventScroll: true});
         refresh();
       }));
@@ -139,6 +140,7 @@ catalogParts.createResults = function ({
       source.append(create('bdi', 'catalogName', variant.title || item.title),
         create('code', '', variant.pubkey === 'local' ? t('catalogRegistered') : variant.pubkey),
         create('code', '', 'ID · ' + variant.id));
+      if (variant.license) source.append(create('bdi', '', variant.license));
       if (variant.doi) source.append(create('bdi', '', 'DOI · ' + variant.doi));
       if (variant.sha256) source.append(create('code', '', 'SHA-256 · ' + variant.sha256));
       if (!relations.has(variant.id)) {

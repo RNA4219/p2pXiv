@@ -24,11 +24,13 @@ next_review_due: 2027-03-29
 - 接続先、固定ポート、転送方式を手動で指定せずに受信する。追加のピア探索に上限を設ける。
 - 情報だけを確認する場合は本体を転送しない。確認後は再接続でき、目録の旧版のピースも再利用できる。
 - 取得時に選んだ発行者と書誌をローカルに保持する。購読解除と再起動の後も著者名と DOI で検索できる。
+- 検索後に目録が更新された場合は、同じ論文 ID でも登録を止める。Web と MCP で検索時の版番号と目録の info hash を必須とし、再検索した結果から選び直す。
 
 ## Affected Paths
 
 初期探索は `catalog_dht.py`、ポートと再告知は `peer_discovery.py`、目録と論文の転送は `catalog_transfer.py` と `engine.py` が担当する。
-書誌の選択は `catalog_service.py`、論文への登録は `engine.py` が担当する。
+書誌の選択と版の照合は `catalog_service.py`、論文への登録は `engine.py` が担当する。
+検索時の版を渡す入口は `static/catalog-results.js`、`catalog_api.py`、`mcp_adapter.py` にある。
 
 ## Local Commands
 

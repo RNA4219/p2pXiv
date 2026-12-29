@@ -100,8 +100,12 @@ def make_mcp(commands: "Commands", *, lang: str = "ja", read_only: bool = False)
         return await commands.run(commands.compare_cases, id, new_id)
 
     @server.tool(annotations=write, description=msg["acquire_paper"])
-    async def acquire_paper(pubkey: str, id: str) -> dict[str, Any]:
-        return await commands.run(node.catalogs.acquire, pubkey, id)
+    async def acquire_paper(
+        pubkey: str, id: str,
+        catalog_seq: Annotated[int, Field(strict=True, ge=0, lt=2**63)],
+        catalog_infohash: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")],
+    ) -> dict[str, Any]:
+        return await commands.run(node.catalogs.acquire, pubkey, id, catalog_seq, catalog_infohash)
 
     @server.tool(annotations=add, description=msg["publish_pdf"])
     async def publish_pdf(

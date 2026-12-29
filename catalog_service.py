@@ -123,10 +123,14 @@ class CatalogService:
         self.node.index_local()
         return self.store.search(q, limit, offset)
 
-    def acquire(self, pubkey, paper_id):
-        """検索結果から指定された一件を登録。接続・本体取得は別途指示を受けてから。"""
+    def acquire(self, pubkey, paper_id, catalog_seq, catalog_infohash):
+        """検索で選んだ目録の版からのみ登録する。接続・本体取得は別操作。"""
         with self.cv:
+            # 同期処理もこのロックで目録を差し替える。照合から登録まで同じ書誌を使う。
             item = self.store.get(paper_id, publisher_id(pubkey))
+            if (type(catalog_seq) is not int or catalog_seq != item["catalog_seq"]
+                    or catalog_infohash != item["catalog_infohash"]):
+                raise RuntimeError("目録が更新されました。再検索して書誌とライセンスを確認してください。")
             prefix = "btih:" if len(paper_id) == 40 else "btmh:1220"
             uri = "magnet:?xt=urn:" + prefix + paper_id + "&dn=" + quote(item["title"], safe="")
             return self.node.add(uri, start=False, catalog_item=item)

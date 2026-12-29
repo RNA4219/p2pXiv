@@ -46,6 +46,13 @@
       "El estado de la transferencia ha cambiado. Actualiza la lista.",
       "L’état du transfert a changé. Actualisez la liste.",
     ]],
+    ["目録が更新されました。再検索して書誌とライセンスを確認してください。", [
+      "The catalog changed. Search again and review the metadata and license.",
+      "目录已更新。请重新搜索并确认书目信息和许可证。",
+      "목록이 업데이트되었습니다. 다시 검색하여 서지 정보와 라이선스를 확인하세요.",
+      "El catálogo ha cambiado. Vuelve a buscar y revisa los datos bibliográficos y la licencia.",
+      "Le catalogue a changé. Relancez la recherche et vérifiez la notice et la licence.",
+    ]],
     ["配布範囲が変わりました。一覧を更新してください。", [
       "Sharing scope changed. Refresh the list.",
       "分享范围已更改。请刷新列表。",

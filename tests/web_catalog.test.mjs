@@ -51,7 +51,7 @@ class Element {
 }
 
 async function screen({papers = [], result = () => ({items: [], total: 0}), current = catalog,
-  reference = pointer, clipboard, onPost = () => current, relations = () => null} = {}) {
+  reference = pointer, clipboard, onPost = () => current, postStatus = 200, relations = () => null} = {}) {
   const elements = new Map([...html.split('<template')[0].matchAll(/<(\w+)[^>]* id="(\w+)"[^>]*>/g)]
     .map(([tag, type, name]) => [name, Object.assign(new Element(type), {hidden: tag.includes(' hidden')})]));
   const get = id => elements.get(id);
@@ -86,7 +86,8 @@ async function screen({papers = [], result = () => ({items: [], total: 0}), curr
       };
       throw Error(path);
     };
-    return {ok: true, json};
+    const status = init.method === 'POST' ? postStatus : 200;
+    return {ok: status < 400, status, json};
   };
   const ctx = vm.createContext({window: {addEventListener() {}}, fetch, document, navigator: {language: 'ja', clipboard},
     URL, URLSearchParams, AbortSignal, location: new URL('http://localhost/#catalog'), setInterval() {},
@@ -362,7 +363,8 @@ test('公開モードでは参照の貼り付けや取得なしで従来どお�
 
 test('検索語とページを端末に送り、選択した版を停止状態で追加する', async () => {
   const local = {pubkey: 'local', id, title: '手元の版'};
-  const remote = {pubkey: key, id: 'd'.repeat(64), title: '<img src=x>公開元の版'};
+  const selected = {pubkey: key, id: 'd'.repeat(64), catalog_seq: 7, catalog_infohash: 'e'.repeat(40)};
+  const remote = {...selected, title: '<img src=x>公開元の版', license: 'CC BY 4.0'};
   const combined = {...local, sources: ['local', key], variants: [local, remote]};
   const {calls, posts, button, find, root} = await screen({
     papers: [paper],
@@ -370,6 +372,8 @@ test('検索語とページを端末に送り、選択した版を停止状態�
     onPost: () => ({...paper, id: remote.id, has_pdf: false, has_torrent: false, files: []}),
   });
   assert.ok(root.textContent.includes(remote.title));
+  const variant = find(n => n.className === 'catalogSource' && n.textContent.includes(remote.title));
+  assert.ok(variant.textContent.includes(remote.license));
   assert.ok(root.textContent.includes('登録済み'));
   assert.ok(root.textContent.includes('例 · ' + key.slice(0, 8)));
   const query = '言語 & + DOI/123?';
@@ -385,11 +389,30 @@ test('検索語とページを端末に送り、選択した版を停止状態�
   assert.deepEqual(posts(), []);
   button('一時停止で追加').fire();
   await tick();
-  assert.deepEqual(posts(), [['/api/catalog/acquire', {pubkey: key, id: remote.id}]]);
+  assert.deepEqual(posts(), [['/api/catalog/acquire', selected]]);
   const updated = calls.filter(call => call.path === '/api/catalog/search').at(-1);
   assert.notEqual(updated, search);
   assert.deepEqual(Object.fromEntries(updated.params), {q: query, limit: '20', offset: '20'});
   assert.ok(calls.every(call => !call.path.includes('/start') && !call.path.includes('/metadata')));
+});
+
+test('代表行は検索時の版を送り、409 の後は新しいライセンスを確認せずに再登録しない', async () => {
+  const selected = {pubkey: key, id, catalog_seq: 7, catalog_infohash: 'e'.repeat(40)};
+  const item = {...selected, title: '同じ論文', license: 'CC BY 4.0', sources: [key], variants: []};
+  const detail = '目録が更新されました。再検索して書誌とライセンスを確認してください。';
+  const {button, posts, root, find} = await screen({
+    result: () => ({items: [{...item}], total: 1}),
+    postStatus: 409, onPost: () => ({detail}),
+  });
+  Object.assign(item, {catalog_seq: 8, catalog_infohash: 'f'.repeat(40), license: 'All rights reserved'});
+  button('一時停止で追加').fire();
+  await tick();
+  assert.ok(root.textContent.includes(detail));
+  assert.deepEqual(posts(), [['/api/catalog/acquire', selected]]);
+  find(n => n.className === 'catalogSearch').fire('submit');
+  await tick();
+  assert.ok(root.textContent.includes(item.license));
+  assert.equal(posts().length, 1);
 });
 
 test('出典と版の選択したIDだけを照会し、版・引用・査読を発行者別のテキストで表示する', async () => {
