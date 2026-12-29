@@ -28,7 +28,7 @@ test('言語選択と全メッセージのキー・置換箇所が一致する',
   for (const [, key] of html.matchAll(/data-(?:i18n|label|placeholder)="(\w+)"/g)) {
     assert.ok(Object.hasOwn(messages.ja, key), key);
   }
-  for (const file of ['app.js', 'case-updates.js']) {
+  for (const file of [...scripts, 'app.js']) {
     for (const [, key] of source(file).matchAll(/\bt\('([a-zA-Z]+)'/g)) {
       assert.ok(Object.hasOwn(messages.ja, key), key);
     }

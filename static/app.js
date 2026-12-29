@@ -55,17 +55,7 @@ function create(tag, className, text) {
   return node;
 }
 
-function vector(parent, tag, attrs) {
-  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
-  parent.append(node);
-  return node;
-}
-
-function icon(parent, name) {
-  const svg = vector(parent, 'svg', {class: 'icon', 'aria-hidden': 'true'});
-  vector(svg, 'use', {href: '#' + name});
-}
+const {icon} = paperArt;
 
 function button(label, className, iconName, fn) {
   const node = create('button', className);
@@ -103,75 +93,6 @@ function rates(info) {
 
 function badge(paper) {
   return create('span', 'badge ' + paper.status, t(paper.status));
-}
-
-// 数式から面を奥の列から順に描いて、山の向こう側の格子を隠す。
-function drawSurface() {
-  const area = $('mesh');
-  const point = (u, v) => {
-    const peak = (x, y, width) => Math.exp(-width * (x * x + y * y));
-    const height = 99 * peak(u - .26, v + .19, 4.4) + 69 * peak(u + .59, v - .37, 7)
-      - 31 * peak(u + .01, v - .44, 8) + 8 * Math.sin(3 * u + 4 * v);
-    return [244 + 156 * u + 76 * v, 136 - 25 * u + 43 * v - height].map(x => +x.toFixed(1));
-  };
-  const path = (parent, d, stroke, width, options = {}) => vector(parent, 'path', {
-    d, fill: 'none', stroke, 'stroke-width': width, ...options,
-  });
-  const dot = (parent, [cx, cy], r, fill) => vector(parent, 'circle', {cx, cy, r, fill});
-  const accent = '#ba442e';
-  const ink = '#444b41';
-  const paper = '#faf9f4';
-  const grid = vector(area, 'g', {opacity: '.65'});
-  for (let i = 0; i < 28; i++) {
-    for (let k = 0; k < 11; k++) {
-      if ((i - 14) ** 2 + 1.4 * (k - 6) ** 2 < 200) dot(grid, [27 + 16 * i, 29 + 16 * k], .85, '#b6b1a2');
-    }
-  }
-  path(area, 'M18 153 155 50 304 148 422 40 477 122M83 51 155 50 252 16 422 40M252 16 304 148', '#9c907f', .78, {'stroke-dasharray':'3 4'});
-  path(area, 'M83 50V189 M422 40V165 M252 16V208', '#aba591', .65, {'stroke-dasharray':'2 3'});
-  const rows = 36, cols = 50;
-  const line = j => Array.from({length: cols + 1}, (_, i) => point(i * 2 / cols - 1, j * 2 / rows - 1));
-  let previous = line(0);
-  for (let j = 1; j <= rows; j++) {
-    const row = line(j);
-    const outline = 'M' + previous.join('L') + 'L' + [...row].reverse().join('L') + 'Z';
-    path(area, outline, ink, .52, {fill: paper, 'stroke-linejoin': 'round'});
-    let segments = '';
-    for (let i = 1; i < cols; i++) segments += 'M' + previous[i] + 'L' + row[i];
-    path(area, segments, ink, .66);
-    previous = row;
-  }
-  const nodes = [point(-.6,.38), point(.23,-.18), point(.65,.65), point(-.1,.85), [422,40], [83,51], [252,16]];
-  path(area, 'M' + [nodes[5], nodes[0], nodes[1], nodes[4], nodes[2], nodes[3], nodes[0]].join('L'), accent, .86, {'stroke-opacity': .82});
-  for (const [i, xy] of nodes.entries()) {
-    dot(area, xy, i < 3 ? 5 : 3.6, paper);
-    dot(area, xy, i < 3 ? 4 : 2.8, accent);
-  }
-}
-
-// カバーは分野別の図版。PDFからの描画や外部サムネイル取得は行わない。
-function cover(paper) {
-  const holder = create('div', 'art');
-  const svg = vector(holder, 'svg', {viewBox: '0 0 90 120', 'aria-hidden': 'true'});
-  const theme = fields.get(category(paper));
-  const [bg, ink] = theme === 'network' ? ['#e9dcd0', '#a4442d']
-    : theme === 'computer' ? ['#dce5e1', '#30595b']
-    : theme === 'books' ? ['#e6e1cf', '#785931'] : ['#e3e5eb', '#465776'];
-  vector(svg, 'rect', {width: 90, height: 120, fill: bg});
-  const lines = vector(svg, 'g', {stroke: ink, fill: 'none', 'stroke-width': .7});
-  vector(lines, 'path', {d: 'M9 11H81M9 16H38M9 20H30M9 108H81M9 104H21'});
-  if (theme === 'network') {
-    const points = [[14,64],[25,40],[53,33],[77,54],[66,83],[33,92],[38,60],[55,69],[20,81],[62,48]];
-    for (const edge of ['0123450','061932','5627','874','6796','468','379','58']) {
-      vector(lines, 'path', {d:'M' + [...edge].map(i => points[i]).join('L')});
-    }
-    points.forEach(([cx,cy],i) => vector(svg, 'circle', {cx,cy,r: i%3===0 ? 3.5 : 2.2, fill:ink, stroke:bg,'stroke-width':1}));
-  } else if (theme === 'computer') {
-    for (let i = 0; i < 20; i++) vector(lines, 'ellipse', {cx:45,cy:63,rx:12,ry:32,transform:'rotate(' + (i*9) + ' 45 63)'});
-  } else {
-    for (let i = 0; i < 10; i++) vector(lines, 'path', {d: 'M14 ' + (53 + 3.8*i) + 'l32-18 30 10-32 18z', fill:bg});
-  }
-  return holder;
 }
 
 // 画面には翻訳後の文言だけを表示し、言語変更用に元のキーかサーバー応答を保持する。
@@ -226,55 +147,6 @@ function transferHint() {
   return scope + (lang === 'ja' ? '' : ' ') + t('shareHint');
 }
 
-function filters() {
-  const categories = new Map();
-  const statuses = new Map();
-  for (const p of state.items) {
-    const c = category(p);
-    categories.set(c, (categories.get(c) || 0) + 1);
-    statuses.set(p.status, (statuses.get(p.status) || 0) + 1);
-  }
-  const names = [...new Set([...fields.keys(), ...categories.keys()])].filter(name => categories.has(name));
-  if (!categories.has(state.category)) state.category = '';
-  $('categories').replaceChildren();
-  for (const name of ['', ...names]) {
-    const node = button(name ? fieldLabel(name) : t('all'), 'category', name ? fields.get(name) || 'pdf' : 'grid', () => {
-      state.category = name;
-      for (const control of $('categories').children) control.setAttribute('aria-pressed', control === node);
-      render();
-    });
-    node.setAttribute('aria-pressed', name === state.category);
-    node.dataset.key = name;
-    node.append(create('span', 'amount', numeric(name ? categories.get(name) : state.items.length)));
-    $('categories').append(node);
-  }
-  $('statuses').replaceChildren();
-  for (const value of statusKeys) {
-    if (!statuses.has(value) && !state.statuses.has(value) && !['seeding', 'downloading', 'paused'].includes(value)) continue;
-    const row = create('label', 'check');
-    const box = create('input');
-    box.type = 'checkbox';
-    box.dataset.key = value;
-    box.checked = state.statuses.has(value);
-    box.addEventListener('change', () => {
-      if (box.checked) state.statuses.add(value);
-      else state.statuses.delete(value);
-      render();
-    });
-    row.append(box, t(value), create('span', 'amount', numeric(statuses.get(value) || 0)));
-    $('statuses').append(row);
-  }
-}
-
-function clearFilters() {
-  state.category = '';
-  state.statuses.clear();
-  state.query = '';
-  $('query').value = '';
-  filters();
-  render();
-}
-
 function dialogTrigger(node) {
   node.setAttribute('aria-haspopup', 'dialog');
   node.setAttribute('aria-controls', 'modal');
@@ -297,99 +169,9 @@ function control(paper, fromDialog) {
   return btn;
 }
 
-function renderPaper(paper) {
-  const article = create('article');
-  article.dataset.id = paper.id;
-  const main = create('div', 'details');
-  const line = create('div', 'byline');
-  line.append(create('span', 'field', fieldLabel(category(paper))), formatDate.format(new Date(paper.created)));
-  if (paper.size) line.append(create('span', '', bytes(paper.size)));
-  const heading = create('h3');
-  const title = dialogTrigger(button(paper.title || paper.id, 'title', '', () => showPaper(paper, title)));
-  title.title = t('showDetails');
-  heading.append(title);
-  main.append(line, heading);
-  if (paper.authors) main.append(create('p', 'authors', paper.authors));
-  if (!transferPage && paper.abstract) main.append(create('p', 'abstract', paper.abstract));
-  if (transferPage || (!paper.has_pdf && paper.status !== 'error')) {
-    const progress = create('progress');
-    progress.max = 1;
-    if (paper.status !== 'metadata') progress.value = paper.progress;
-    progress.setAttribute('aria-label', t('progress'));
-    const percent = paper.status === 'metadata' ? t('metadata') : paper.progress.toLocaleString(lang, {style: 'percent'});
-    main.append(create('p', 'rate', percent + '　' + rates(paper)), progress);
-  }
-  if (paper.error) main.append(create('p', 'failure', serverError(paper.error)));
-  const actions = create('div', 'controls');
-  actions.append(badge(paper));
-  if (transferPage) actions.append(control(paper, false));
-  else if (paper.has_pdf) actions.append(downloadLink(paper, 'pdf', 'PDF'));
-  else {
-    const more = dialogTrigger(button(t('details'), 'btn', 'next', () => showPaper(paper, more)));
-    actions.append(more);
-  }
-  article.append(cover(paper), main, actions);
-  return article;
-}
-
-function normalize(text) {
-  return text.normalize('NFKC').toLocaleLowerCase(lang);
-}
-
 function render() {
   if (!$('catalogView').hidden) return catalog.updateLibrary();
-  if (!state.loaded) return;
-  renderArchives();
-  const words = normalize(state.query).split(/\s+/).filter(Boolean);
-  const results = state.items.filter(p => {
-    if (transferPage) return true;
-    if (state.category && category(p) !== state.category) return false;
-    if (state.statuses.size && !state.statuses.has(p.status)) return false;
-    const haystack = normalize([p.title, p.authors, p.abstract, category(p), fieldLabel(category(p)), p.doi, p.id,
-      p.license, p.archive?.expected].join(' '));
-    return words.every(word => haystack.includes(word));
-  });
-  const order = $('order').value;
-  results.sort((a, b) => {
-    if (order === 'title') return collator.compare(a.title, b.title);
-    if (order === 'size') return b.size - a.size;
-    return (Date.parse(b.created) - Date.parse(a.created)) * (order === 'oldest' ? -1 : 1);
-  });
-  $('listTitle').textContent = transferPage ? t('transferList') : state.query ? t('searchResults') : fieldLabel(state.category) || (state.statuses.size ? t('filteredResults') : t('allPapers'));
-  const count = t('count', {count: numeric(results.length)});
-  if ($('count').textContent !== count) $('count').textContent = count;
-  if (!results.length) {
-    const empty = create('div', 'empty');
-    if (state.items.length) {
-      empty.append(create('p', '', t('noResults')), button(t('clearFilters'), 'btn', '', () => {
-        clearFilters();
-        $('query').focus();
-      }));
-    } else {
-      const add = dialogTrigger(button(t('addPaper'), 'btn primary', 'plus', () => addPaper(add)));
-      empty.append(create('p', '', t('emptyLibrary')), add);
-    }
-    $('papers').replaceChildren(empty);
-    return;
-  }
-  const rows = new Map([...$('papers').children].map(el => [el.dataset.id, el]));
-  const visible = new Set(results.map(paper => paper.id));
-  for (const [id, element] of rows) if (!visible.has(id)) element.remove();
-  // 変化のあった行だけを描き直し、キーボードの位置を保つ。
-  results.forEach((paper, index) => {
-    const signature = JSON.stringify([lang, transferPage, state.info?.network, paper]);
-    let row = rows.get(paper.id);
-    if (row?.signature !== signature) {
-      const focused = row?.contains(document.activeElement) ? document.activeElement.className : null;
-      const updated = renderPaper(paper);
-      updated.signature = signature;
-      row?.replaceWith(updated);
-      row = updated;
-      if (focused) [...row.querySelectorAll('button,a')].find(el => el.className === focused)?.focus({preventScroll: true});
-    }
-    const existing = $('papers').children[index];
-    if (existing !== row) $('papers').insertBefore(row, existing || null);
-  });
+  if (state.loaded) library.show({transferPage, lang, formatDate, collator});
 }
 
 let warning = null;
@@ -535,29 +317,6 @@ function archiveBadge(result) {
   const labels = {pending: 'zipPending', checking: 'zipChecking', verified: 'zipVerified',
     missing: 'zipMissing', unreadable: 'zipUnreadable', mismatch: 'zipMismatch'};
   return create('span', 'zipState ' + result, t(labels[result] || 'zipPending'));
-}
-
-function renderArchives() {
-  const archives = state.items.filter(p => p.archive).sort((a, b) => Date.parse(b.created) - Date.parse(a.created));
-  $('archives').hidden = transferPage || !archives.length;
-  if ($('archives').hidden) return;
-  $('archiveTitle').textContent = t('zipHistory', {count: numeric(archives.length)});
-  const parent = $('archiveRows');
-  const selected = document.activeElement.closest('#archiveRows button')?.dataset.id;
-  const rows = archives.map(p => {
-    const row = dialogTrigger(button('', 'archiveRow', '', () => {
-      const item = state.items.find(item => item.id === p.id);
-      if (item) showPaper(item, row);
-    }));
-    row.dataset.id = p.id;
-    const summary = create('span', 'archiveName');
-    summary.append(create('strong', '', p.title || p.id), create('small', '',
-      archiveDate(p.created) + ' · ' + bytes(p.size) + ' · ' + p.archive.expected.slice(0, 12) + '…'));
-    row.append(summary, archiveBadge(p.archive.result));
-    return row;
-  });
-  parent.replaceChildren(...rows);
-  if (selected) rows.find(row => row.dataset.id === selected)?.focus({preventScroll: true});
 }
 
 async function recheckZip(paper) {
@@ -751,7 +510,7 @@ async function changeTransfer(paper, action) {
     refresh();
     return;
   }
-  filters();
+  library.filters();
   render();
   if (action === 'metadata') {
     renderReview(result);
@@ -832,7 +591,7 @@ function addPaper(opener) {
     const result = await submit(mode === 'pdf' ? '/api/publish' : '/api/import', data);
     if (!result) return;
     $('order').value = 'newest';
-    clearFilters();
+    library.clearFilters();
     if (review && state.info) reviewTransfer(result, opener);
     else {
       dismiss();
@@ -914,13 +673,7 @@ function updateViews(items, info) {
     else updateBudget(paper);
   }
   if (!changed && !scopeChanged) return;
-  const selected = document.activeElement;
-  const selectedFilter = $('filters').contains(selected) ? selected.dataset.key : undefined;
-  const filterGroup = selected.closest('#statuses, #categories');
-  filters();
-  if (selectedFilter !== undefined && filterGroup) {
-    [...filterGroup.querySelectorAll('[data-key]')].find(el => el.dataset.key === selectedFilter)?.focus({preventScroll: true});
-  }
+  library.refreshFilters();
   render();
   if ($('modal').open && currentPaper && !reviewNetwork) {
     const p = items.find(p => p.id === currentPaper);
@@ -975,7 +728,7 @@ function setLanguage(next, remember = false) {
   localize(document);
   updateNetworkLabels();
   if (!state.loaded) $('listTitle').textContent = t('allPapers');
-  else filters();
+  else library.filters();
   route(false);
   if (warning) showWarning(warning.message, warning.stale);
   if ($('modal').open) {
@@ -996,8 +749,9 @@ $('dialogLanguage').replaceChildren(...[...$('language').options].map(option => 
 for (const picker of document.querySelectorAll('select.language')) {
   picker.addEventListener('change', () => setLanguage(picker.value, true));
 }
+const library = createLibraryView({state, render, showPaper, addPaper, control});
 const catalog = window.createCatalog();
-drawSurface();
+paperArt.drawSurface($('mesh'));
 setLanguage(initialLanguage());
 refresh();
 document.addEventListener('visibilitychange', () => {

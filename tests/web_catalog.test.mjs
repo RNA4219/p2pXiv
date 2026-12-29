@@ -110,13 +110,32 @@ async function screen({papers = [], result = () => ({items: [], total: 0}), curr
   return {calls, posts, find, button, ctx, root, all, timers};
 }
 
+test('目録の入力検査、再照会間隔と書誌の変更判定はDOMや通信を必要としない', () => {
+  const ctx = vm.createContext({URLSearchParams});
+  const dataFile = scripts.find(name => name === 'catalog-data.js');
+  assert.ok(dataFile);
+  vm.runInContext(source(dataFile), ctx, {filename: dataFile});
+  const parts = vm.runInContext('catalogParts', ctx);
+  assert.equal(parts.parsePointer(JSON.stringify(pointer), key).data.infohash, pointer.infohash);
+  assert.equal(parts.parsePointer(JSON.stringify(pointer), other).error, 'catalogPointerMismatch');
+  assert.equal(parts.parsePointer('{', key).error, 'catalogPointerInvalid');
+  const waiting = {...catalog, network: 'public', publication_state: 'retry'};
+  assert.equal(parts.syncDelay(catalog), 0);
+  assert.equal(parts.syncDelay(waiting), 15000);
+  assert.equal(parts.syncDelay({...waiting, subscriptions: [{...sub, replica_state: 'queued'}]}), 3000);
+  const signature = changes => parts.librarySignature({loaded: true, items: [{...paper, ...changes}]});
+  assert.equal(signature({progress: 0.5}), signature({progress: 1}));
+  assert.notEqual(signature({}), signature({title: '別の書誌'}));
+});
+
 test('入力できる公開鍵とBEP 46のリンクを限定し、6言語の表示を切り替える', async () => {
   const {ctx, root, posts} = await screen();
-  assert.equal(ctx.catalogSubscriptionKey(' ' + key.toUpperCase()), key);
+  const {subscriptionKey} = vm.runInContext('catalogParts', ctx);
+  assert.equal(subscriptionKey(' ' + key.toUpperCase()), key);
   const uri = 'magnet:?xs=urn:btpk:' + key;
-  assert.equal(ctx.catalogSubscriptionKey(uri), uri);
+  assert.equal(subscriptionKey(uri), uri);
   for (const invalid of [id, 'x'.repeat(64), 'magnet:?xt=urn:btih:' + id, uri + '&s=01', uri + '&tr=x', uri + '#x']) {
-    assert.equal(ctx.catalogSubscriptionKey(invalid), '');
+    assert.equal(subscriptionKey(invalid), '');
   }
   for (const lang of ['ja', 'en', 'zh', 'ko', 'es', 'fr']) {
     ctx.setLanguage(lang);
@@ -367,6 +386,9 @@ test('検索語とページを端末に送り、選択した版を停止状態�
   button('一時停止で追加').fire();
   await tick();
   assert.deepEqual(posts(), [['/api/catalog/acquire', {pubkey: key, id: remote.id}]]);
+  const updated = calls.filter(call => call.path === '/api/catalog/search').at(-1);
+  assert.notEqual(updated, search);
+  assert.deepEqual(Object.fromEntries(updated.params), {q: query, limit: '20', offset: '20'});
   assert.ok(calls.every(call => !call.path.includes('/start') && !call.path.includes('/metadata')));
 });
 
@@ -440,6 +462,24 @@ test('新しい検索の後に返った古い応答で結果を上書きしな�
   resolve(page('旧版'));
   await tick();
   assert.ok(root.textContent.includes('新版') && !root.textContent.includes('旧版'));
+});
+
+test('発行確認中の定期照会は同期状態だけの変化では確認を保ち、購読先が変わると確認をやり直す', async () => {
+  for (const changed of [false, true]) {
+    const current = {...catalog, network: 'public'};
+    const inProgress = {...current, subscriptions: [{...sub, state: 'syncing', pubkey: changed ? other : key}]};
+    const {button, all, posts, timers} = await screen({current, onPost: () => inProgress});
+    button('手動更新').fire();
+    await tick();
+    button('自分の目録').fire();
+    button('発行内容を確認').fire();
+    assert.ok(button('空の目録を発行'));
+    timers.get(3000)();
+    await tick();
+    assert.equal(all().some(n => n.tag === 'button' && n.textContent === '空の目録を発行'), !changed);
+    if (changed) assert.ok(button('発行内容を確認'));
+    assert.deepEqual(posts(), [['/api/catalog/sync', {pubkey: key}]]);
+  }
 });
 
 test('発行対象を登録済みPDFの書誌に限定し、確認、空版の発行、配信停止を分ける', async () => {
