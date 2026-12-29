@@ -1,5 +1,6 @@
 """公開網の代わりに応答を制御し、実際の署名・DB・定期処理を検収する。"""
 import secrets
+import sqlite3
 import threading
 import time
 from contextlib import closing, contextmanager
@@ -264,3 +265,45 @@ def test_replica_network_scope_does_not_expand(tmp_path, network):
         wait_until(lambda: app.status()["subscriptions"][0]["state"] == "ready")
         assert not app.status()["subscriptions"][0]["replicate"]
         assert not network.seeding and not network.announcements
+
+
+def test_publication_db_failure_releases_candidate_and_keeps_seed(tmp_path, network):
+    with catalog(tmp_path) as app:
+        first = app.publish([PAPER["id"]], [], "public")
+        wait_until(lambda: app.status()["publication_state"] == "announced")
+        with closing(sqlite3.connect(tmp_path / "catalog-publication.sqlite3")) as db, db:
+            db.execute("""CREATE TRIGGER fail_write BEFORE INSERT ON publication
+                          BEGIN SELECT RAISE(ABORT, 'write failed'); END""")
+        with pytest.raises(sqlite3.IntegrityError, match="write failed"):
+            app.publish([], [], "public")
+        assert network.seeding == {first["infohash"]}
+        assert app.status()["infohash"] == first["infohash"]
+        network.advance(app, 3600)
+        wait_until(lambda: len(network.announcements) == 2)
+        assert network.announcements[0] == network.announcements[1]
+    with catalog(tmp_path) as app:
+        assert app.status()["infohash"] == first["infohash"]
+        assert network.seeding == {first["infohash"]}
+
+
+def test_replaced_seed_cleanup_failure_does_not_delay_announcement(tmp_path, network, monkeypatch):
+    first_closed = False
+
+    @contextmanager
+    def seed(node, raw):
+        nonlocal first_closed
+        with network.seed(node, raw) as key:
+            yield key
+        if not first_closed:
+            first_closed = True
+            raise OSError("cleanup failed")
+
+    monkeypatch.setattr(service.transfer, "seed", seed)
+    with catalog(tmp_path) as app:
+        app.publish([PAPER["id"]], [], "public")
+        wait_until(lambda: app.status()["publication_state"] == "announced")
+        with pytest.raises(OSError, match="cleanup failed"):
+            app.publish([], [], "public")
+        wait_until(lambda: len(network.announcements) == 2)
+        assert network.announcements[-1].seq == 2
+        assert network.seeding == {network.announcements[-1].infohash}

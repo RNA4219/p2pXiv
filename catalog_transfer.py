@@ -10,7 +10,7 @@ from pathlib import Path
 
 import libtorrent as lt
 
-from catalog_store import MAX_CATALOG_BYTES
+from catalog_format import MAX_CATALOG_BYTES
 
 NAME = "p2pxiv-catalog.json"
 PIECE = 64 * 1024

@@ -1,4 +1,4 @@
-"""配布用の書誌目録と、購読中の目録・端末内の論文をまとめる検索索引。"""
+"""SQLite に購読中の目録と端末内の書誌を保存し、まとめて検索する。"""
 from __future__ import annotations
 
 import hashlib
@@ -11,113 +11,21 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import catalog_relations
-from metainfo import LIMITS, MAX_DATA
+from catalog_format import (
+    canonical_json, normalize_books, normalize_text, read_catalog, validate_paper_id, validate_pubkey,
+)
+from metainfo import LIMITS, MAX_DATA as MAX_DATA
 
-MAX_CATALOG_BYTES = 16 * 1024**2
-SCHEMA = "p2pxiv-catalog-v1"
-EXTENDED_SCHEMA = "p2pxiv-catalog-v2"
+# 配布形式の公開 API は、既存クライアント用に従来の場所からも利用できる。
+from catalog_format import (
+    EXTENDED_SCHEMA as EXTENDED_SCHEMA,
+    MAX_CATALOG_BYTES as MAX_CATALOG_BYTES,
+    SCHEMA as SCHEMA,
+    build_catalog as build_catalog,
+)
+
 LOCAL = "local"
-_BOOK_FIELDS = {"id", "sha256", "size", *LIMITS}
-_HEX64 = re.compile(r"[0-9a-f]{64}")
-_ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 _DOI_PREFIX = re.compile(r"^(?:doi:\s*|https?://(?:dx\.)?doi\.org/)")
-
-
-def _pubkey(value):
-    if not isinstance(value, str) or not _HEX64.fullmatch(value):
-        raise ValueError("発行者の公開鍵は小文字の16進数64桁で指定してください。")
-    return value
-
-
-def _text(value, limit):
-    if not isinstance(value, str) or len(value) > limit or "\0" in value:
-        raise ValueError("書誌項目の形式または長さを確認してください。")
-    value.encode("utf-8")
-    return value.strip()
-
-
-def _book(item, *, strict=False):
-    # 配布するのは書誌の許可項目だけ。端末のパス、トラッカー、転送状況などは複製しない。
-    if not isinstance(item, dict) or (strict and item.keys() != _BOOK_FIELDS):
-        raise ValueError("目録の書誌項目を確認してください。")
-    key, digest, size = item.get("id"), item.get("sha256", ""), item.get("size", 0)
-    if not isinstance(key, str) or not _ID.fullmatch(key):
-        raise ValueError("論文 ID を確認してください。")
-    if not isinstance(digest, str) or (digest and not _HEX64.fullmatch(digest)):
-        raise ValueError("論文の SHA-256 を確認してください。")
-    if type(size) is not int or not 0 <= size <= MAX_DATA:
-        raise ValueError("論文のサイズを確認してください。")
-    fields = {name: _text(item.get(name, ""), limit) for name, limit in LIMITS.items()}
-    if strict and not fields["title"]:
-        raise ValueError("目録の題名がありません。")
-    fields["title"] = fields["title"] or key
-    return dict(fields, id=key, sha256=digest, size=size)
-
-
-def _books(items, *, strict=False):
-    books = [_book(item, strict=strict) for item in items]
-    if len({book["id"] for book in books}) != len(books):
-        raise ValueError("同じ論文 ID が目録内に重複しています。")
-    return sorted(books, key=lambda b: b["id"])
-
-
-def _referrals(source, suggestions, *, strict=False):
-    referrals = {}
-    for item in suggestions:
-        if not strict and isinstance(item, str):
-            item = {"pubkey": item}
-        if not isinstance(item, dict) or (strict and item.keys() != {"pubkey", "label"}):
-            raise ValueError("紹介先の形式を確認してください。")
-        key = _pubkey(item.get("pubkey"))
-        if key == source or key in referrals or len(referrals) >= 128:
-            raise ValueError("目録の紹介先は発行者自身を除き、重複なく128件まで指定してください。")
-        referrals[key] = _text(item.get("label", ""), 120)
-    return [{"pubkey": key, "label": referrals[key]} for key in sorted(referrals)]
-
-
-def _json(value):
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
-
-
-def build_catalog(pubkey, items, recommendations=(), *, relations=None) -> bytes:
-    """呼び出し側が公開を許可した論文のみを渡す。同じ入力集合なら同一のバイト列を返す。"""
-    body = dict(schema=SCHEMA, pubkey=_pubkey(pubkey), items=_books(items),
-                recommendations=_referrals(pubkey, recommendations))
-    if relations is not None:
-        extra = catalog_relations.validate(relations, {item["id"] for item in body["items"]})
-        if extra:
-            body.update(schema=EXTENDED_SCHEMA, relations=extra)
-    raw = _json(body).encode("utf-8")
-    if len(raw) > MAX_CATALOG_BYTES:
-        raise ValueError("書誌目録の上限は16 MiBです。")
-    return raw
-
-
-def _unique_object(pairs):
-    obj = dict(pairs)
-    if len(obj) != len(pairs):
-        raise ValueError("目録の JSON キーが重複しています。")
-    return obj
-
-
-def _read_catalog(pubkey, raw):
-    if not isinstance(raw, bytes) or not 0 < len(raw) <= MAX_CATALOG_BYTES:
-        raise ValueError("書誌目録の上限は16 MiBです。")
-    try:
-        body = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
-    except (UnicodeError, ValueError, RecursionError):
-        raise ValueError("書誌目録の JSON を読み込めません。") from None
-    if not isinstance(body, dict) or body.get("schema") not in (SCHEMA, EXTENDED_SCHEMA):
-        raise ValueError("書誌目録の形式を確認してください。")
-    fields = {"schema", "pubkey", "items", "recommendations"}
-    if body["schema"] == EXTENDED_SCHEMA:
-        fields.add("relations")
-    if (body.keys() != fields or body["pubkey"] != pubkey
-            or not isinstance(body["items"], list) or not isinstance(body["recommendations"], list)):
-        raise ValueError("書誌目録の形式または発行者が一致しません。")
-    books = _books(body["items"], strict=True)
-    relations = catalog_relations.validate(body.get("relations", []), {b["id"] for b in books})
-    return books, _referrals(pubkey, body["recommendations"], strict=True), relations
 
 
 def _fold(text):
@@ -196,12 +104,12 @@ class CatalogStore:
             yield
 
     def subscribe(self, pubkey, label=""):
-        key = _pubkey(pubkey)
+        key = validate_pubkey(pubkey)
         with self._write():
             self.db.execute("""
                 INSERT INTO publishers(pubkey,label,enabled) VALUES(?,?,1)
                 ON CONFLICT(pubkey) DO UPDATE SET label=excluded.label, enabled=1
-            """, (key, _text(label, 120)))
+            """, (key, normalize_text(label, 120)))
             self._regroup(key)
             return dict(self.db.execute(
                 "SELECT pubkey,label,seq,infohash FROM publishers WHERE pubkey=?", (key,)
@@ -210,7 +118,7 @@ class CatalogStore:
     def unsubscribe(self, pubkey):
         with self._write():
             row = self.db.execute("UPDATE publishers SET enabled=0 WHERE pubkey=? AND enabled=1",
-                                  (_pubkey(pubkey),))
+                                  (validate_pubkey(pubkey),))
             if not row.rowcount:
                 return False
             self.db.execute("DELETE FROM replica_policy WHERE pubkey=?", (pubkey,))
@@ -236,9 +144,9 @@ class CatalogStore:
     def set_policy(self, pubkey, network, enabled):
         with self._write():
             if enabled:
-                self.db.execute("INSERT OR REPLACE INTO replica_policy VALUES(?,?)", (_pubkey(pubkey), network))
+                self.db.execute("INSERT OR REPLACE INTO replica_policy VALUES(?,?)", (validate_pubkey(pubkey), network))
             else:
-                self.db.execute("DELETE FROM replica_policy WHERE pubkey=?", (_pubkey(pubkey),))
+                self.db.execute("DELETE FROM replica_policy WHERE pubkey=?", (validate_pubkey(pubkey),))
 
     def sources(self):
         with self.lock:
@@ -249,7 +157,7 @@ class CatalogStore:
             return self.db.execute("""
                 SELECT seq,infohash,signature,raw,digest FROM publishers JOIN catalog_snapshot USING(pubkey)
                 WHERE enabled=1 AND pubkey=?
-            """, (_pubkey(pubkey),)).fetchone()
+            """, (validate_pubkey(pubkey),)).fetchone()
 
     def recommendations(self):
         with self.lock:
@@ -262,7 +170,7 @@ class CatalogStore:
 
     def _replace(self, pubkey, items):
         # 同じ書誌は索引に残し、更新された行だけ FTS5 に反映する。
-        pending = {book["id"]: (book, _json(book)) for book in items}
+        pending = {book["id"]: (book, canonical_json(book)) for book in items}
         removed = []
         for rid, key, body, gid in self.db.execute(
                 "SELECT rid,id,body,gid FROM entries WHERE pubkey=?", (pubkey,)):
@@ -315,12 +223,12 @@ class CatalogStore:
 
     def install(self, pubkey, seq, infohash, raw: bytes, *, signature=None, source=None) -> bool:
         """通信層で署名と torrent の照合を済ませた目録を取り込む。"""
-        _pubkey(pubkey)
+        validate_pubkey(pubkey)
         if type(seq) is not int or not 0 <= seq < 2**63:
             raise ValueError("目録のシーケンス番号が不正です。")
         if not isinstance(infohash, str) or not re.fullmatch(r"[0-9a-f]{40}", infohash):
             raise ValueError("目録の info hash が不正です。")
-        items, referrals, relations = _read_catalog(pubkey, raw)
+        items, referrals, relations = read_catalog(pubkey, raw)
         digest = hashlib.sha256(raw).hexdigest()
         with self._write():
             old = self.db.execute(
@@ -360,8 +268,8 @@ class CatalogStore:
             return catalog_relations.lookup(self.db, paper_id)
 
     def replace_local(self, items) -> bool:
-        books = _books(items)
-        digest = hashlib.sha256(_json(books).encode("utf-8")).hexdigest()
+        books = normalize_books(items)
+        digest = hashlib.sha256(canonical_json(books).encode("utf-8")).hexdigest()
         with self._write():
             if self.db.execute("SELECT digest FROM publishers WHERE pubkey='local'").fetchone()[0] == digest:
                 return False
@@ -372,7 +280,7 @@ class CatalogStore:
     @staticmethod
     def _matches(q):
         # FTS 構文を利用者には解釈させない。3文字未満だけは trigram を使えない。
-        query = _text(q, 500)
+        query = normalize_text(q, 500)
         terms = (_doi(query) or _fold(query)).split()
         long = ['"' + term.replace('"', '""') + '"' for term in terms if len(term) >= 3]
         short = [term for term in terms if len(term) < 3]
@@ -409,8 +317,11 @@ class CatalogStore:
         return groups
 
     @staticmethod
-    def _result(variants, selected=None):
-        return dict(selected or variants[0], variants=variants,
+    def _result(variants, paper_id, pubkey):
+        # 同じ論文 ID に複数の書誌がある場合、発行者の指定がなければ _groups の順序を使う。
+        selected = next(v for v in variants
+                        if v["id"] == paper_id and (pubkey is None or v["pubkey"] == pubkey))
+        return dict(selected, variants=variants,
                     sources=list(dict.fromkeys(v["pubkey"] for v in variants)))
 
     def search(self, q="", limit=50, offset=0):
@@ -429,18 +340,13 @@ class CatalogStore:
                 SELECT gid,pubkey,id FROM hits WHERE position=1 ORDER BY id LIMIT ? OFFSET ?
             """, (*args, limit, offset)).fetchall()
             groups = self._groups([row[0] for row in page])
-            items = []
-            for gid, source, key in page:
-                variants = groups[gid]
-                hit = next(v for v in variants if v["pubkey"] == source and v["id"] == key)
-                items.append(self._result(variants, hit))
+            items = [self._result(groups[gid], key, source) for gid, source, key in page]
             return dict(items=items, total=total, limit=limit, offset=offset)
 
     def get(self, paper_id, pubkey=None):
-        if not isinstance(paper_id, str) or not _ID.fullmatch(paper_id):
-            raise ValueError("論文 ID を確認してください。")
+        validate_paper_id(paper_id)
         if pubkey is not None and pubkey != LOCAL:
-            _pubkey(pubkey)
+            validate_pubkey(pubkey)
         with self.lock:
             row = self.db.execute("""
                 SELECT e.gid FROM entries e JOIN publishers p USING(pubkey)
@@ -449,5 +355,4 @@ class CatalogStore:
             if row is None:
                 raise KeyError("目録に論文が見つかりません。")
             variants = self._groups([row[0]])[row[0]]
-            selected = next(v for v in variants if v["id"] == paper_id and (pubkey is None or v["pubkey"] == pubkey))
-            return self._result(variants, selected)
+            return self._result(variants, paper_id, pubkey)
