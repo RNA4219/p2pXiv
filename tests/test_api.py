@@ -176,7 +176,8 @@ def test_read_only_mcp_preserves_web_actions(node):
         assert call(client, "read_pdf_text", id=ID)["structuredContent"]["pages"] == 1
         assert call(client, "start_transfer", id=ID)["isError"]
         assert call(client, "export_torrent", id=ID)["isError"]
-        assert call(client, "acquire_paper", pubkey="f" * 64, id=ID)["isError"]
+        assert call(client, "acquire_paper", pubkey="f" * 64, id=ID,
+                    catalog_seq=7, catalog_infohash="c" * 40)["isError"]
         assert not node.calls and not list((node.root / "outbox").iterdir())
         assert client.post(f"/api/papers/{ID}/start?network=local", headers=WRITE).json() == ITEM
         assert node.calls == [(ID, "start")]
@@ -193,6 +194,9 @@ def test_stateless_mcp(client):
     tools = {item["name"]: item for item in rpc(client, "tools/list")["tools"]}
     assert tools["search_papers"]["annotations"]["readOnlyHint"]
     assert tools["start_transfer"]["annotations"]["openWorldHint"]
+    assert set(tools["acquire_paper"]["inputSchema"]["required"]) == {
+        "pubkey", "id", "catalog_seq", "catalog_infohash",
+    }
     assert not tools["publish_pdf"]["inputSchema"]["properties"]["start"]["default"]
     assert call(client, "node_status")["structuredContent"] == client.get("/api/status").json()
     response = client.get("/api/papers", params={"q": "論文"})

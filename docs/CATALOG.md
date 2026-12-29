@@ -89,9 +89,13 @@ Invoke-RestMethod "$reader/sync" -Method Post -Headers $headers -ContentType 'ap
 
 1. `search_catalog(q="書誌", limit=20, offset=0)` でページを取得します。件数は1〜100件です。
 2. 結果の `sources` と `variants` で、発行者と版ごとの書誌を確認します。`local` は端末に登録済みの情報です。
-3. 取得する版の `pubkey` と `id` で `acquire_paper(pubkey=…, id=…)` を呼びます。指定した購読先に実在する ID だけが一時停止で追加されます。
+3. 選んだ検索結果または `variants` の同じ1件から4項目を取り出し、`acquire_paper(pubkey=…, id=…, catalog_seq=…, catalog_infohash=…)` を呼びます。検索時の目録と一致すれば、一時停止で登録されます。
 4. ファイル情報を確認しながら進める場合は Web 画面を使います。MCP の `start_transfer` はそのまま受信・配布を開始するため、利用者の許可を得てから呼びます。
 5. `paper_relations(id=…)` で前後の版、引用・被引用、査読・検証記録を出典別に確認できます。受信後は `read_pdf_text` で本文を参照できます。`--mcp-read-only` でもこれらの照会と検索が可能です。新規受信や配布操作はできません。
+
+`POST /api/catalog/acquire` の JSON にも同じ4項目が必要です。従来の `pubkey` と `id` だけの呼び出しは受け付けません。
+検索後に目録の版番号（`catalog_seq`）か目録の info hash（`catalog_infohash`）が変わった場合は HTTP 409、論文が削除された場合は HTTP 404 を返します。MCP ではどちらもツールエラーになります。
+登録は行われません。自動で再試行せず、もう一度検索して書誌とライセンスを確認してください。
 
 ## 配布形式と更新
 

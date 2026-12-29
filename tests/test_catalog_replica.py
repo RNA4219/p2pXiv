@@ -85,7 +85,7 @@ def test_survive_publisher_and_dht_loss(tmp_path, monkeypatch):
                 assert sub()["seeding"] and sub()["replica_announced_at"]
                 assert not (b.root / "catalog.key").exists() and not b.handles
                 # PDF は別の操作で取得し、検証後に複製する。
-                assert b.catalogs.acquire(key, paper["id"])["status"] == "paused"
+                assert b.catalogs.acquire(key, paper["id"], first.seq, first.infohash)["status"] == "paused"
                 b.action(paper["id"], "start")
                 wait_until(lambda: b.get(paper["id"])["has_pdf"])
                 assert b.pdf(paper["id"]).read_bytes() == SAMPLE.read_bytes()
@@ -103,7 +103,7 @@ def test_survive_publisher_and_dht_loss(tmp_path, monkeypatch):
                 wait_until(lambda: c.catalogs.status()["subscriptions"][0]["seq"] == first.seq)
                 assert c.catalogs.search("中継")["total"] == 1 and not c.handles
                 assert c.catalogs.status()["subscriptions"][0]["infohash"] == first.infohash
-                c.catalogs.acquire(key, paper["id"])
+                c.catalogs.acquire(key, paper["id"], first.seq, first.infohash)
                 c.action(paper["id"], "start")
                 wait_until(lambda: c.get(paper["id"])["has_pdf"])
                 assert c.pdf(paper["id"]).read_bytes() == SAMPLE.read_bytes()

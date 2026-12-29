@@ -38,6 +38,8 @@ class _Sync(_Key):
 
 class _Acquire(_Key):
     id: PaperId
+    catalog_seq: int = Field(ge=0, lt=2**63)
+    catalog_infohash: str = Field(pattern=r"^[0-9a-f]{40}$")
 
 
 class _Replication(_Key):
