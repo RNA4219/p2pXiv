@@ -1,0 +1,86 @@
+{
+  "feature_id": "CASE-SYNC",
+  "coverage_items": [
+    {
+      "id": "COV-01",
+      "dimension": "state",
+      "technique": "state_transition",
+      "applicability": "applicable",
+      "mandatory": true,
+      "coverage_criterion": "each_item",
+      "source_refs": [
+        {
+          "id": "AC-1",
+          "kind": "ac",
+          "excerpt": "ミラーと一致しても直近の同期が失敗していれば、最後の確認成功日時と警告を表示する。"
+        }
+      ]
+    },
+    {
+      "id": "COV-02",
+      "dimension": "rule",
+      "technique": "equivalence_partitioning",
+      "applicability": "applicable",
+      "mandatory": true,
+      "coverage_criterion": "each_item",
+      "source_refs": [
+        {
+          "id": "AC-2",
+          "kind": "ac",
+          "excerpt": "ミラーと異なる場合も、同じ配布版の確認成功日時と差分を示す。"
+        }
+      ]
+    },
+    {
+      "id": "COV-03",
+      "dimension": "data",
+      "technique": "equivalence_partitioning",
+      "applicability": "applicable",
+      "mandatory": true,
+      "coverage_criterion": "each_item",
+      "source_refs": [
+        {
+          "id": "AC-3",
+          "kind": "ac",
+          "excerpt": "同期情報が取得不能または版が不一致なら、確認時刻は不明とし、ZIPの比較結果を残す。"
+        }
+      ]
+    },
+    {
+      "id": "COV-04",
+      "dimension": "state",
+      "technique": "state_transition",
+      "applicability": "applicable",
+      "mandatory": true,
+      "coverage_criterion": "each_item",
+      "source_refs": [
+        {
+          "id": "AC-4",
+          "kind": "ac",
+          "excerpt": "再確認が成功したら新しい確認日時を表示し、失敗の警告を消す。"
+        }
+      ]
+    },
+    {
+      "id": "COV-05",
+      "dimension": "role",
+      "technique": "equivalence_partitioning",
+      "applicability": "applicable",
+      "mandatory": true,
+      "coverage_criterion": "each_item",
+      "source_refs": [
+        {
+          "id": "AC-5",
+          "kind": "ac",
+          "excerpt": "端末内モードの更新確認は無効とし、端末内での比較に元サイトの時刻を付けない。"
+        }
+      ]
+    }
+  ],
+  "flows": [],
+  "data_partitions": [],
+  "rule_columns": [],
+  "states": [],
+  "role_matrix": [],
+  "regression_edges": []
+}

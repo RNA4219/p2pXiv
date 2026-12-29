@@ -1,0 +1,90 @@
+{
+  "feature_id": "CASE-SYNC",
+  "risks": [
+    {
+      "id": "RISK-01",
+      "scenario": "確認に失敗した時刻を成功と取り違える",
+      "impact": 5,
+      "likelihood": 5,
+      "modifiers": [
+        "detectability_difficulty=2",
+        "change_surface=2",
+        "externality=2"
+      ],
+      "score": 90,
+      "priority": "P0",
+      "rationale": "Bと配布版が一致し、確認成功後に同期が失敗",
+      "trace_to": [
+        "TC-001"
+      ]
+    },
+    {
+      "id": "RISK-02",
+      "scenario": "旧版を配布版と誤認する",
+      "impact": 5,
+      "likelihood": 3,
+      "modifiers": [
+        "detectability_difficulty=2",
+        "change_surface=2",
+        "externality=2"
+      ],
+      "score": 58,
+      "priority": "P1",
+      "rationale": "手元のAと配布版Bが異なる",
+      "trace_to": [
+        "TC-002"
+      ]
+    },
+    {
+      "id": "RISK-03",
+      "scenario": "別の配布版の確認時刻を表示する",
+      "impact": 5,
+      "likelihood": 4,
+      "modifiers": [
+        "detectability_difficulty=2",
+        "change_surface=2",
+        "externality=2"
+      ],
+      "score": 74,
+      "priority": "P0",
+      "rationale": "取得した目録と同期情報のコミットが異なる",
+      "trace_to": [
+        "TC-003"
+      ]
+    },
+    {
+      "id": "RISK-04",
+      "scenario": "復旧後に失敗の表示が残る",
+      "impact": 4,
+      "likelihood": 4,
+      "modifiers": [
+        "detectability_difficulty=2",
+        "change_surface=2",
+        "externality=2"
+      ],
+      "score": 61,
+      "priority": "P1",
+      "rationale": "同期失敗の表示後に同一版の確認が成功",
+      "trace_to": [
+        "TC-004"
+      ]
+    },
+    {
+      "id": "RISK-05",
+      "scenario": "端末内モードで外部に問い合わせる",
+      "impact": 5,
+      "likelihood": 4,
+      "modifiers": [
+        "detectability_difficulty=2",
+        "change_surface=2",
+        "externality=2"
+      ],
+      "score": 74,
+      "priority": "P0",
+      "rationale": "端末内モードでAとBを受信済み",
+      "trace_to": [
+        "TC-005"
+      ]
+    }
+  ]
+}
