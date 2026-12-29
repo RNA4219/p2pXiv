@@ -31,6 +31,7 @@ def test_help_and_startup(lang, monkeypatch, capsys, tmp_path):
     assert "--lang {ja,en,zh,ko,es,fr}" in help_text
     assert "--mcp-read-only" in help_text
     assert "--subscribe" in help_text
+    assert "--starter" in help_text
     assert msg["options"] in help_text
 
     node = Mock()
@@ -142,7 +143,7 @@ def test_mcp_localizes_only_instructions_and_descriptions(read_only):
                        clientInfo={"name": "test", "version": "1"})
             assert init["instructions"] == MESSAGES[lang]["instructions_read_only" if read_only else "instructions"]
             tools = rpc("tools/list")["tools"]
-            assert len(tools) == (5 if read_only else 14)
+            assert len(tools) == (6 if read_only else 15)
             for tool in tools:
                 assert tool.pop("description") == MESSAGES[lang][tool["name"]]
             if baseline is None:

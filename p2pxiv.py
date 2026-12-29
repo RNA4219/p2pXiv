@@ -10,6 +10,7 @@ from pathlib import Path
 import uvicorn
 
 from api import create_app
+from catalog_invite import candidates
 from cli_i18n import MESSAGES
 from engine import Node
 
@@ -100,7 +101,12 @@ def main():
     options.add_argument("--empty", action="store_true", help=msg["empty"])
     options.add_argument("--mcp-read-only", action="store_true", help=msg["mcp_read_only"])
     options.add_argument("--subscribe", action="append", default=[], metavar="KEY", help=msg["subscribe"])
+    options.add_argument("--starter", action="append", default=[], type=Path, metavar="FILE", help=msg["starter"])
     args = parser.parse_args()
+    try:
+        starters = candidates(args.starter)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
     if not 1 <= args.port <= 65535 or not 0 <= args.bt_port <= 65535:
         parser.error(msg["bad_port"])
     peers = []
@@ -126,6 +132,7 @@ def main():
         new = not (root / "library.sqlite3").exists()
         node = Node(root, args.bt_port, args.public, peers)
         try:
+            node.catalogs.starters = starters
             for publisher in args.subscribe:
                 try:
                     node.catalogs.subscribe(publisher)

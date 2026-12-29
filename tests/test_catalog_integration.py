@@ -79,13 +79,15 @@ def test_catalog_transfer_web_and_mcp(tmp_path):
         other = a.publish(SAMPLE.with_name("02-file-checksums.pdf"), {"title": "未選択の資料"})
         wait_for(lambda: a.status()["port"] and a.get(paper["id"])["status"] == "seeding")
         peer = a.status()["port"]
-        body = {"ids": [paper["id"]], "network": "local"}
+        body = {"ids": [paper["id"]], "network": "local",
+                "relations": [{"id": paper["id"], "version": 2, "previous": "1" * 40,
+                               "cites": ["2" * 40], "reviews": [{"kind": "verification", "text": "検収用の記録"}]}]}
         assert web.post(BASE + "/publish", json=body).status_code == 403
         assert web.post(BASE + "/publish", json={**body, "network": "public"}, headers=WRITE).status_code == 400
         assert not (a.root / "catalog.key").exists()
         pub = web.post(BASE + "/publish", json=body, headers=WRITE).json()
         key = pub["publisher"]
-        assert pub["seq"] == 1 and pub["publishing"]
+        assert pub["seq"] == 1 and pub["publishing"] and pub["has_relations"]
         assert web.post(BASE + "/publish", json=body, headers=WRITE).json()["seq"] == 1
         pointer = web.get(BASE + "/pointer").json()
         assert set(pointer) == {"publisher", "seq", "infohash", "signature", "salt"}
@@ -103,6 +105,11 @@ def test_catalog_transfer_web_and_mcp(tmp_path):
             result = reader.get(BASE + "/search", params={"q": "目録 結合試験"}).json()
             assert result["total"] == 1 and result["items"][0]["id"] == paper["id"]
             assert rpc(reader, token, "search_catalog", q="10.1234/abc")["structuredContent"]["total"] == 1
+            info = reader.get(BASE + "/relations/" + paper["id"]).json()
+            assert rpc(reader, token, "paper_relations", id=paper["id"])["structuredContent"] == info
+            assert info["versions"] == [{"pubkey": key, "version": 2, "previous": "1" * 40}]
+            assert info["reviews"] == [{"pubkey": key, "kind": "verification", "text": "検収用の記録"}]
+            assert reader.get(BASE + "/relations/" + "2" * 40).json()["cited_by"] == [{"pubkey": key, "id": paper["id"]}]
             assert reader.post(BASE + "/acquire", json={"pubkey": key, "id": other["id"]}, headers=WRITE).status_code == 404
             item = rpc(reader, token, "acquire_paper", id=paper["id"], pubkey=key)["structuredContent"]
             assert item["status"] == "paused" and not item["has_pdf"]
@@ -112,6 +119,7 @@ def test_catalog_transfer_web_and_mcp(tmp_path):
             assert b.catalogs.search()["total"] == 1
             assert reader.post(BASE + "/unsubscribe", json={"pubkey": key}, headers=WRITE).json()["subscriptions"] == []
             assert b.catalogs.search()["items"][0]["sources"] == ["local"]
+            assert not reader.get(BASE + "/relations/" + paper["id"]).json()["reviews"]
 
 
 def test_catalog_restart_and_stop(tmp_path):

@@ -107,6 +107,21 @@ def test_routing_checks():
     assert dht._reply(b"bad", b"tx", node_id) is None
 
 
+def test_router_with_version_appended_only_during_bootstrap():
+    node = token_bytes(20)
+    body = {b"id": node, b"nodes": token_bytes(26)}
+    msg = {b"ip": bytes(6), b"r": body, b"t": b"tx", b"y": b"r"}
+    wire = lt.bencode(msg)[:-1] + b"1:v4:DE01e"
+    assert dht._reply(wire, b"tx", None, bootstrap=True) == body
+    assert dht._reply(wire, b"tx", None) is None
+    assert dht._reply(wire, b"xx", None, bootstrap=True) is None
+    assert dht._reply(wire, b"tx", node, bootstrap=True) is None
+    for bad in [wire + b"extra", wire[:-1] + b"1:v4:DE01e", wire[:-1] + b"1:y1:re",
+                wire.replace(b"2:ip", b"02:ip", 1),
+                wire.replace(b"2:id", b"2:id20:" + node + b"2:id", 1)]:
+        assert dht._reply(bad, b"tx", None, bootstrap=True) is None
+
+
 @pytest.fixture
 def local_dht(monkeypatch):
     """BEP 5 compact node、get トークン、署名付き put を端末内で往復させる。"""
@@ -148,7 +163,13 @@ def local_dht(monkeypatch):
                         Ed25519PublicKey.from_public_bytes(args[b"k"]).verify(
                             args[b"sig"], lt.bencode(fields)[1:-1])
                         record.update({k: args[k] for k in (b"k", b"sig", b"seq", b"v")})
-                    server.sendto(lt.bencode({b"t": request[b"t"], b"y": b"r", b"r": result}), peer)
+                    packet = {b"t": request[b"t"], b"y": b"r", b"r": result}
+                    if kind == b"find_node":
+                        packet[b"ip"] = bytes(6)
+                        encoded = lt.bencode(packet)[:-1] + b"1:v4:DE01e"
+                    else:
+                        encoded = lt.bencode(packet)
+                    server.sendto(encoded, peer)
                 except Exception as error:
                     errors.append(error)
                     break

@@ -69,7 +69,7 @@ async def run_live(node, *, read_only=False):
                     if read_only:
                         await session.initialize()
                         assert {tool.name for tool in (await session.list_tools()).tools} == {
-                            "node_status", "search_papers", "get_paper", "read_pdf_text", "search_catalog",
+                            "node_status", "search_papers", "get_paper", "read_pdf_text", "search_catalog", "paper_relations",
                         }
                         status = (await session.call_tool("node_status", {})).structuredContent
                         assert status["storage"]["free"] >= 0

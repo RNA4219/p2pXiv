@@ -1,6 +1,7 @@
 """発行・購読の状態と定期実行。ネットワーク待ちの間は Node のロックを取らない。"""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import secrets
@@ -9,6 +10,7 @@ import stat
 import threading
 import time
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from urllib.parse import quote
 
 import catalog_transfer as transfer
@@ -71,22 +73,41 @@ class _Job:
         self.due = time.monotonic() + delay
 
 
+@dataclass
+class _Replica:
+    job: _Job
+    seed: object = None
+    announced_at: str | None = None
+
+    def stop(self):
+        handle, self.seed = self.seed, None
+        if handle is not None:
+            handle.__exit__(None, None, None)
+
+
 class CatalogService:
     def __init__(self, node):
         self.node = node
         self.store = node.catalog_store
         self.dht = DHTClient(public=node.public)
         self.cv = threading.Condition()
+        self.network = "public" if node.public else "local"
+        self.starters = []
         self.jobs = {s["pubkey"]: self._new_job() for s in self.store.subscriptions()}
         self.db = sqlite3.connect(node.root / "catalog-publication.sqlite3", check_same_thread=False)
         self.db.execute("""CREATE TABLE IF NOT EXISTS publication(
             id INTEGER PRIMARY KEY CHECK (id=1), pointer TEXT NOT NULL, raw BLOB NOT NULL, active INTEGER NOT NULL)""")
         self.seed = self.pointer = self.announce = None
+        self.has_relations = False
         self.restore_error = ""
         row = self.db.execute("SELECT pointer,raw,active FROM publication").fetchone()
         if row:
             pointer = Pointer(**json.loads(row[0]))
             self.pointer = verify_pointer(pointer, publisher=pointer.publisher)
+            try:
+                self.has_relations = bool(json.loads(row[1]).get("relations"))
+            except (ValueError, AttributeError, RecursionError):
+                self.has_relations = False
             if row[2]:
                 try:
                     if transfer.make_torrent(row[1])[0] != self.pointer.infohash:
@@ -97,6 +118,10 @@ class CatalogService:
                 except (ValueError, OSError, RuntimeError):
                     self.seed = None
                     self.restore_error = "目録の配信を再開できません。保存先と容量を確認してください。"
+        self.replicas = {}
+        with self.cv:
+            for key in self.store.policies(self.network):
+                self._restore_replica(key)
         self.worker = threading.Thread(target=self._worker, name="p2pxiv-catalog", daemon=True)
         self.worker.start()
 
@@ -106,14 +131,24 @@ class CatalogService:
     def status(self):
         with self.cv:
             subs = self.store.subscriptions()
+            sources = self.store.sources()
             for item in subs:
                 job = self.jobs[item["pubkey"]]
-                item.update(state=job.state, error=job.error)
+                replica = self.replicas.get(item["pubkey"])
+                item.update(state=job.state, error=job.error, source=sources.get(item["pubkey"], ""),
+                            replicate=replica is not None, seeding=bool(replica and replica.seed),
+                            replica_state=replica.job.state if replica else "stopped",
+                            replica_error=replica.job.error if replica else "",
+                            replica_announced_at=replica.announced_at if replica else None)
             p = self.pointer
-            return dict(network="public" if self.node.public else "local",
+            known = set(self.jobs)
+            if p:
+                known.add(p.publisher)
+            return dict(network=self.network, explicit_peers=len(getattr(self.node, "peers", ())),
+                        starters=[s for s in self.starters if s["pubkey"] not in known],
                         publisher=p.publisher if p else "", magnet=p.magnet if p else "",
                         seq=p.seq if p else None, infohash=p.infohash if p else "",
-                        publishing=self.seed is not None,
+                        publishing=self.seed is not None, has_relations=self.has_relations,
                         publication_state=self.announce.state if self.announce else "stopped",
                         publication_error=self.announce.error if self.announce else self.restore_error,
                         subscriptions=subs, recommendations=self.store.recommendations())
@@ -137,6 +172,67 @@ class CatalogService:
         with self.cv:
             self.store.unsubscribe(key)
             self.jobs.pop(key, None)
+            self._stop_replica(key)
+            self.cv.notify_all()
+            return self.status()
+
+    def _verified_snapshot(self, key):
+        row = self.store.snapshot(key)
+        if row is None:
+            return None, None
+        seq, infohash, signature, raw, digest = row
+        pointer = verify_pointer(Pointer(key, "", seq, infohash, signature), publisher=key)
+        if hashlib.sha256(raw).hexdigest() != digest or transfer.make_torrent(raw)[0] != infohash:
+            raise ValueError("目録の複製を検証できません。")
+        return pointer, raw
+
+    def _stop_replica(self, key):
+        replica = self.replicas.pop(key, None)
+        if replica:
+            replica.stop()
+
+    def _restore_replica(self, key):
+        try:
+            pointer, raw = self._verified_snapshot(key)
+            self._set_replica(key, pointer, raw)
+        except (OSError, RuntimeError, ValueError):
+            self._replica_failure(key)
+
+    def _replica_failure(self, key):
+        self._stop_replica(key)
+        job = _Job(float("inf"), "error", error="目録の複製を開始できません。保存先と空き容量を確認してください。")
+        self.replicas[key] = _Replica(job)
+
+    def _set_replica(self, key, pointer, raw):
+        # 署名を作り直さず発行者の参照をそのまま使う。PDF のハンドルは作成しない。
+        if pointer is None:
+            self.replicas[key] = _Replica(_Job(float("inf"), "queued"))
+            return
+        current = self.replicas.get(key)
+        job = self._new_job()
+        job.pointer = pointer
+        if current and current.seed and current.job.pointer.infohash == pointer.infohash:
+            self.replicas[key] = _Replica(job, current.seed)
+        else:
+            handle = transfer.seed(self.node, raw)
+            handle.__enter__()
+            self.replicas[key] = _Replica(job, handle)
+            if current:
+                current.stop()
+        self.cv.notify_all()
+
+    def replicate(self, pubkey, enabled, network):
+        key = publisher_id(pubkey)
+        if network != self.network or type(enabled) is not bool:
+            raise ValueError("複製の配布範囲を確認してください。")
+        with self.cv:
+            if key not in self.jobs:
+                raise ValueError("先に発行者を購読してください。")
+            self.store.set_policy(key, network, enabled)
+            if not enabled:
+                self._stop_replica(key)
+            elif key not in self.replicas or self.replicas[key].seed is None:
+                self._restore_replica(key)
             self.cv.notify_all()
             return self.status()
 
@@ -172,7 +268,7 @@ class CatalogService:
                     raise ValueError("同じTorrentがすでに登録されています。")
                 return self.node.add(uri, start=False)
 
-    def publish(self, ids, recommendations, network):
+    def publish(self, ids, recommendations, network, relations=None):
         if network != ("public" if self.node.public else "local"):
             raise ValueError("配布範囲が変わりました。一覧を更新してください。")
         with self.cv:
@@ -188,7 +284,7 @@ class CatalogService:
                 raise ValueError("既存の発行者と異なる鍵です。")
             if pk in self.jobs:
                 raise ValueError("自身の公開鍵は購読から外してください。")
-            raw = build_catalog(pk, items, recommendations)
+            raw = build_catalog(pk, items, recommendations, relations=relations)
             ih, _ = transfer.make_torrent(raw)
             if self.seed and self.pointer.infohash == ih:
                 return self.status()
@@ -207,6 +303,7 @@ class CatalogService:
                 raise
             old = self.seed
             self.seed, self.pointer, self.announce = candidate, pointer, self._new_job()
+            self.has_relations = bool(relations)
             self.restore_error = ""
             self.cv.notify_all()
             if old:
@@ -233,6 +330,7 @@ class CatalogService:
             with self.cv:
                 return self.node.stopping.is_set() or self.jobs.get(key) is not job
 
+        source = "manual" if job.pointer else "dht"
         pointer = job.pointer or self.dht.fetch(key)
         if pointer is None:
             raise LookupError("署名付きの更新が見つかりません。")
@@ -244,14 +342,32 @@ class CatalogService:
             if known["seq"] is not None:
                 if pointer.seq < known["seq"] or (pointer.seq == known["seq"] and pointer.infohash != known["infohash"]):
                     raise ValueError("更新の版番号が一致しません。")
-                if pointer.seq == known["seq"]:
-                    return
-        raw = transfer.download(self.node, pointer.infohash, cancelled)
+            try:
+                old_pointer, previous = self._verified_snapshot(key)
+            except ValueError:
+                old_pointer, previous = None, None
+            if old_pointer == pointer:
+                if key in self.replicas and not self.replicas[key].seed:
+                    self._restore_replica(key)
+                return
+        if old_pointer and old_pointer.infohash == pointer.infohash:
+            raw = previous
+        elif previous is not None:
+            raw = transfer.download(self.node, pointer.infohash, cancelled, previous=previous)
+        else:
+            raw = transfer.download(self.node, pointer.infohash, cancelled)
         if transfer.make_torrent(raw)[0] != pointer.infohash:
             raise ValueError("目録の識別子が一致しません。")
         with self.cv:
             if not cancelled():
-                self.store.install(key, pointer.seq, pointer.infohash, raw)
+                with self.node.lock:
+                    self.node._ensure_space(len(raw))
+                self.store.install(key, pointer.seq, pointer.infohash, raw, signature=pointer.signature, source=source)
+                if key in self.replicas:
+                    try:
+                        self._set_replica(key, pointer, raw)
+                    except (ValueError, RuntimeError, OSError):
+                        self._replica_failure(key)
 
     def _worker(self):
         while not self.node.stopping.is_set():
@@ -259,12 +375,18 @@ class CatalogService:
                 if self.node.stopping.is_set():
                     break
                 now = time.monotonic()
+                replica = None
+                relays = [(r.job.due, k) for k, r in self.replicas.items() if r.seed is not None]
                 if self.announce and self.announce.due <= now:
                     key, job, pointer = None, self.announce, self.pointer
+                elif relays and min(relays)[0] <= now:
+                    replica = self.replicas[min(relays)[1]]
+                    key, job, pointer = None, replica.job, replica.job.pointer
                 else:
                     due = [(j.due, k) for k, j in self.jobs.items() if j.due <= now]
                     if not due:
                         times = [j.due for j in self.jobs.values()]
+                        times.extend(due_at for due_at, _ in relays)
                         if self.announce:
                             times.append(self.announce.due)
                         wake = min(times, default=float("inf"))
@@ -289,10 +411,13 @@ class CatalogService:
                         job.state = "error"
                         job.error = "目録を取り込めません。署名付きの参照情報と端末内の配布元を確認してください。"
                         job.due = float("inf")
-                    job.pointer = None
+                    if key is not None:
+                        job.pointer = None
             else:
                 with self.cv:
                     if key is None:
+                        if replica is not None:
+                            replica.announced_at = datetime.now(timezone.utc).isoformat()
                         job.success("announced", REANNOUNCE_SECONDS)
                     else:
                         job.pointer = None
@@ -304,4 +429,6 @@ class CatalogService:
         self.worker.join()
         with self.cv:
             self._drop_seed()
+            for key in list(self.replicas):
+                self._stop_replica(key)
             self.db.close()

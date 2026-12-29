@@ -168,7 +168,7 @@ def test_read_only_mcp_preserves_web_actions(node):
         assert client.get("/mcp").status_code == 401
         assert client.get("/api/status").json()["mcp_read_only"] is True
         assert {t["name"] for t in rpc(client, "tools/list")["tools"]} == {
-            "node_status", "search_papers", "get_paper", "read_pdf_text", "search_catalog",
+            "node_status", "search_papers", "get_paper", "read_pdf_text", "search_catalog", "paper_relations",
         }
         assert call(client, "node_status")["structuredContent"] == node.status()
         assert call(client, "search_papers", q="論文")["structuredContent"]["items"] == [ITEM]

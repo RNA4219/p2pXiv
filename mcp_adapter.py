@@ -64,6 +64,10 @@ def make_mcp(commands: "Commands", *, lang: str = "ja", read_only: bool = False)
                              offset: Annotated[int, Field(ge=0, le=2147483647)] = 0) -> dict[str, Any]:
         return await commands.run(node.catalogs.search, q, limit, offset)
 
+    @server.tool(annotations=read, description=msg["paper_relations"])
+    async def paper_relations(id: str) -> dict[str, Any]:
+        return await commands.run(node.catalog_store.relations, id)
+
     @server.tool(annotations=read, description=msg["get_paper"])
     async def get_paper(id: str) -> dict[str, Any]:
         return await commands.run(commands.paper, node.get, id)

@@ -34,6 +34,7 @@ class Element {
   get textContent() { return this.children.map(c => c instanceof Element ? c.textContent : c).join(''); }
   set innerHTML(_) { throw Error('HTMLとして解釈不可'); }
   setAttribute(name, value) { this[name] = String(value); }
+  getAttribute(name) { return this[name] ?? null; }
   removeAttribute(name) { delete this[name]; }
   addEventListener(type, handler) { this.events[type] = handler; }
   fire(type = 'click') {
@@ -50,7 +51,7 @@ class Element {
 }
 
 async function screen({papers = [], result = () => ({items: [], total: 0}), current = catalog,
-  reference = pointer, clipboard, onPost = () => current} = {}) {
+  reference = pointer, clipboard, onPost = () => current, relations = () => null} = {}) {
   const elements = new Map([...html.split('<template')[0].matchAll(/<(\w+)[^>]* id="(\w+)"[^>]*>/g)]
     .map(([tag, type, name]) => [name, Object.assign(new Element(type), {hidden: tag.includes(' hidden')})]));
   const get = id => elements.get(id);
@@ -78,6 +79,7 @@ async function screen({papers = [], result = () => ({items: [], total: 0}), curr
       if (url.pathname === '/api/papers') return {items: papers};
       if (url.pathname === '/api/catalog') return current;
       if (url.pathname === '/api/catalog/pointer') return reference;
+      if (url.pathname.startsWith('/api/catalog/relations/')) return relations(url.pathname.split('/').at(-1));
       if (url.pathname === '/api/catalog/search') return {
         limit: Number(url.searchParams.get('limit')), offset: Number(url.searchParams.get('offset')),
         ...await result(url.searchParams),
@@ -164,6 +166,104 @@ test('候補の表示・検索で購読せず、手動での購読、更新、�
     ['/api/catalog/subscribe', {pubkey: other, label: '<i>候補</i>'}],
     ['/api/catalog/sync', {pubkey: key, pointer}], ['/api/catalog/unsubscribe', {pubkey: key}],
   ]);
+});
+
+test('初期候補と紹介先を別々に表示し、鍵を確認して選んだ相手だけを購読する', async () => {
+  const starter = {pubkey: 'f'.repeat(64), label: '地元のLLM（試験用）'};
+  const {ctx, root, posts, find} = await screen({current: {...catalog, starters: [starter, sub]}});
+  for (const lang of ['ja', 'en', 'zh', 'ko', 'es', 'fr']) {
+    ctx.setLanguage(lang);
+    const labels = ctx.window.P2PXIV_MESSAGES[lang];
+    for (const name of ['catalogStarters', 'catalogCompareKey', 'catalogCandidates', 'catalogReplicaEnable']) {
+      assert.ok(root.textContent.includes(labels[name]));
+    }
+  }
+  assert.ok(root.textContent.includes(starter.pubkey));
+  assert.deepEqual(posts(), []);
+  find(n => n.className === 'catalogEntry' && n.textContent.includes(starter.label))
+    .all().find(n => n.tag === 'button').fire();
+  await tick();
+  assert.deepEqual(posts(), [['/api/catalog/subscribe', starter]]);
+});
+
+test('招待JSONの公開鍵と表示名を事前に照合し、別形式や余分な項目を送信しない', async () => {
+  const {posts, find} = await screen();
+  const invite = {schema: 'p2pxiv-publisher-v1', pubkey: other.toUpperCase(), label: '<i>試験</i>'};
+  const keyField = find(n => n.id === 'catalogKey');
+  const preview = find(n => n.className === 'catalogInvitation');
+  const form = find(n => n.className === 'catalogSubscribe');
+  for (const bad of [pointer, {...invite, secret: 'x'}, {...invite, label: null}, {...invite, pubkey: id},
+    {...invite, schema: 'other'}, {...invite, label: 'a'.repeat(121)}]) {
+    keyField.value = JSON.stringify(bad);
+    keyField.fire('input');
+    form.fire('submit');
+    assert.equal(preview.textContent, '');
+  }
+  keyField.value = JSON.stringify(invite, null, 2);
+  keyField.fire('input');
+  assert.ok(preview.textContent.includes(invite.label) && preview.textContent.includes(other));
+  assert.deepEqual(posts(), []);
+  form.fire('submit');
+  await tick();
+  assert.deepEqual(posts(), [['/api/catalog/subscribe', {pubkey: other, label: invite.label}]]);
+  assert.equal(preview.textContent, '');
+});
+
+test('複製は確認後に購読先と配布範囲を指定して開始・解除し、同期中は状態だけを確認する', async () => {
+  for (const network of ['local', 'public']) {
+    const current = {...catalog, network, subscriptions: [{...sub, replicate: false, replica_state: 'stopped'}]};
+    const {button, posts, timers, find, root} = await screen({current, onPost: (_, body) => {
+      current.subscriptions = [{...sub, replicate: body.enabled, seeding: false,
+        replica_state: body.enabled ? 'queued' : 'stopped'}];
+      return {...current};
+    }});
+    button('目録の複製を維持').fire();
+    const panel = find(n => n.className === 'catalogReplicaReview');
+    assert.ok(!panel.hidden && panel.textContent.includes(key) && panel.textContent.includes('PDFは含みません'));
+    assert.equal(panel.textContent.includes('接続元IPアドレス'), network === 'public');
+    assert.equal(panel.textContent.includes('署名付き参照をそのまま'), network === 'public');
+    button('キャンセル').fire();
+    assert.ok(panel.hidden);
+    assert.deepEqual(posts(), []);
+    button('目録の複製を維持').fire();
+    button('複製を開始').fire();
+    await tick();
+    assert.ok(root.textContent.includes('更新待ち'));
+    current.subscriptions = [{...sub, replicate: true, seeding: true,
+      replica_state: network === 'public' ? 'announced' : 'local'}];
+    timers.get(3000)();
+    await tick();
+    assert.ok(root.textContent.includes('複製の状態　配信中'));
+    assert.equal(root.textContent.includes('DHTに再告知済み'), network === 'public');
+    button('目録の複製を解除').fire();
+    assert.deepEqual(posts(), [['/api/catalog/replicate', {pubkey: key, enabled: true, network}]]);
+    button('複製を停止').fire();
+    await tick();
+    assert.deepEqual(posts().at(-1), ['/api/catalog/replicate', {pubkey: key, enabled: false, network}]);
+  }
+});
+
+test('複製失敗と再試行待ちを表示し、購読状態と区別する', async () => {
+  const current = {...catalog, network: 'public', subscriptions: [
+    {...sub, replicate: true, seeding: false, replica_state: 'retry', replica_error: '試験用エラー'},
+  ]};
+  const {root, timers, posts} = await screen({current});
+  assert.ok(root.textContent.includes('更新済み') && root.textContent.includes('再試行待ち'));
+  assert.ok(root.textContent.includes('試験用エラー') && timers.has(15000));
+  assert.deepEqual(posts(), []);
+});
+
+test('初回の同期を待つローカル複製では定期通信せず、配布範囲が変われば再確認する', async () => {
+  const current = {...catalog, subscriptions: [
+    {...sub, seq: null, state: 'local', replicate: true, seeding: false, replica_state: 'queued'},
+  ]};
+  const {ctx, button, timers, posts, root} = await screen({current});
+  assert.equal(timers.has(3000), false);
+  assert.ok(root.textContent.includes('署名付きの参照情報と --peer'));
+  button('目録の複製を解除').fire();
+  vm.runInContext("state.info.network = 'public'", ctx);
+  button('複製を停止').fire();
+  assert.deepEqual(posts(), []);
 });
 
 test('発行側でコピーしたJSONを購読側へ貼り付け、手動更新でだけ署名付き参照を送る', async () => {
@@ -268,6 +368,63 @@ test('検索語とページを端末に送り、選択した版を停止状態�
   await tick();
   assert.deepEqual(posts(), [['/api/catalog/acquire', {pubkey: key, id: remote.id}]]);
   assert.ok(calls.every(call => !call.path.includes('/start') && !call.path.includes('/metadata')));
+});
+
+test('出典と版の選択したIDだけを照会し、版・引用・査読を発行者別のテキストで表示する', async () => {
+  const second = 'd'.repeat(64);
+  const source = {id, title: '版違い', pubkey: key};
+  const item = {...source, sources: [key, other], variants: [source, {...source, pubkey: other}, {...source, id: second}]};
+  const text = '<a href="https://example.invalid">査読</a>\n検証待ち';
+  const {calls, posts, root, all, ctx} = await screen({result: () => ({items: [item], total: 1}),
+    relations: selected => ({id: selected, truncated: true,
+      versions: [{pubkey: key, version: 2, previous: id}, {pubkey: other, version: null, previous: ''}],
+      next_versions: [{pubkey: other, version: 3, id: '1'.repeat(40)}],
+      cites: [{pubkey: key, id: '2'.repeat(40)}], cited_by: [{pubkey: other, id: '3'.repeat(40)}],
+      reviews: [{pubkey: key, kind: 'review', text}, {pubkey: other, kind: 'verification', text: '確認済み'}]})});
+  const requests = () => calls.filter(call => call.path.startsWith('/api/catalog/relations/'));
+  const buttons = () => all().filter(n => n.tag === 'button' && n.textContent === '版・引用・査読を確認');
+  assert.deepEqual(requests(), []);
+  assert.equal(buttons().length, 2);
+  buttons()[1].fire();
+  await tick();
+  assert.deepEqual(requests().map(r => [r.method, r.path]), [['GET', '/api/catalog/relations/' + second]]);
+  const block = all().find(n => n.className === 'catalogRelations');
+  for (const value of [text, '確認済み', '出典　例', key, other, '第2版', '第3版', id,
+    '1'.repeat(40), '2'.repeat(40), '3'.repeat(40), '一部のみ表示']) assert.ok(block.textContent.includes(value));
+  assert.ok(!block.textContent.includes('null'));
+  buttons()[1].fire();
+  assert.ok(!root.textContent.includes(text));
+  for (const lang of ['en', 'zh', 'ko', 'es', 'fr']) {
+    ctx.setLanguage(lang);
+    assert.ok(root.textContent.includes(ctx.window.P2PXIV_MESSAGES[lang].catalogRelations));
+  }
+  assert.equal(requests().length, 1);
+  assert.deepEqual(posts(), []);
+});
+
+test('関係情報のID不一致を拒否し、再試行で空の結果を示す', async () => {
+  const item = {id, pubkey: key, title: '例', sources: [key], variants: []};
+  let responseId = other;
+  const {button, root} = await screen({result: () => ({items: [item], total: 1}),
+    relations: () => ({id: responseId, truncated: false, versions: [], next_versions: [], cites: [], cited_by: [], reviews: []})});
+  button('版・引用・査読を確認').fire();
+  await tick();
+  assert.ok(root.textContent.includes('応答を読み取れません'));
+  responseId = id;
+  button('版・引用・査読を確認').fire();
+  await tick();
+  assert.ok(root.textContent.includes('この端末に版・引用・査読の記録はありません'));
+});
+
+test('関係を含む既存の目録をWebから再発行するときだけ確認画面で警告する', async () => {
+  for (const has_relations of [true, false]) {
+    const {root, button, posts} = await screen({current: {...published, has_relations}});
+    button('自分の目録').fire();
+    assert.ok(!root.textContent.includes('新しい目録に含まれません'));
+    button('発行内容を確認').fire();
+    assert.equal(root.textContent.includes('新しい目録に含まれません'), has_relations);
+    assert.deepEqual(posts(), []);
+  }
 });
 
 test('新しい検索の後に返った古い応答で結果を上書きしない', async () => {

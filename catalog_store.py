@@ -10,10 +10,12 @@ import unicodedata
 from contextlib import contextmanager
 from pathlib import Path
 
+import catalog_relations
 from metainfo import LIMITS, MAX_DATA
 
 MAX_CATALOG_BYTES = 16 * 1024**2
 SCHEMA = "p2pxiv-catalog-v1"
+EXTENDED_SCHEMA = "p2pxiv-catalog-v2"
 LOCAL = "local"
 _BOOK_FIELDS = {"id", "sha256", "size", *LIMITS}
 _HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -77,10 +79,14 @@ def _json(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
 
 
-def build_catalog(pubkey, items, recommendations=()) -> bytes:
+def build_catalog(pubkey, items, recommendations=(), *, relations=None) -> bytes:
     """呼び出し側が公開を許可した論文のみを渡す。同じ入力集合なら同一のバイト列を返す。"""
     body = dict(schema=SCHEMA, pubkey=_pubkey(pubkey), items=_books(items),
                 recommendations=_referrals(pubkey, recommendations))
+    if relations is not None:
+        extra = catalog_relations.validate(relations, {item["id"] for item in body["items"]})
+        if extra:
+            body.update(schema=EXTENDED_SCHEMA, relations=extra)
     raw = _json(body).encode("utf-8")
     if len(raw) > MAX_CATALOG_BYTES:
         raise ValueError("書誌目録の上限は16 MiBです。")
@@ -101,11 +107,17 @@ def _read_catalog(pubkey, raw):
         body = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
     except (UnicodeError, ValueError, RecursionError):
         raise ValueError("書誌目録の JSON を読み込めません。") from None
-    if (not isinstance(body, dict) or body.keys() != {"schema", "pubkey", "items", "recommendations"}
-            or body["schema"] != SCHEMA or body["pubkey"] != pubkey
+    if not isinstance(body, dict) or body.get("schema") not in (SCHEMA, EXTENDED_SCHEMA):
+        raise ValueError("書誌目録の形式を確認してください。")
+    fields = {"schema", "pubkey", "items", "recommendations"}
+    if body["schema"] == EXTENDED_SCHEMA:
+        fields.add("relations")
+    if (body.keys() != fields or body["pubkey"] != pubkey
             or not isinstance(body["items"], list) or not isinstance(body["recommendations"], list)):
         raise ValueError("書誌目録の形式または発行者が一致しません。")
-    return _books(body["items"], strict=True), _referrals(pubkey, body["recommendations"], strict=True)
+    books = _books(body["items"], strict=True)
+    relations = catalog_relations.validate(body.get("relations", []), {b["id"] for b in books})
+    return books, _referrals(pubkey, body["recommendations"], strict=True), relations
 
 
 def _fold(text):
@@ -125,6 +137,14 @@ CREATE TABLE IF NOT EXISTS publishers (
     seq INTEGER, infohash TEXT NOT NULL DEFAULT '', digest TEXT NOT NULL DEFAULT ''
 );
 INSERT OR IGNORE INTO publishers(pubkey,label,enabled) VALUES('local','',1);
+CREATE TABLE IF NOT EXISTS catalog_snapshot (
+    pubkey TEXT PRIMARY KEY REFERENCES publishers(pubkey), signature TEXT NOT NULL,
+    raw BLOB NOT NULL, source TEXT NOT NULL CHECK(source IN ('manual','dht'))
+);
+CREATE TABLE IF NOT EXISTS replica_policy (
+    pubkey TEXT PRIMARY KEY REFERENCES publishers(pubkey),
+    network TEXT NOT NULL CHECK(network IN ('local','public'))
+);
 CREATE TABLE IF NOT EXISTS referrals (
     source TEXT NOT NULL REFERENCES publishers(pubkey), pubkey TEXT NOT NULL, label TEXT NOT NULL,
     PRIMARY KEY(source,pubkey)
@@ -159,7 +179,7 @@ class CatalogStore:
         self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         try:
-            self.db.executescript(_DDL)
+            self.db.executescript(_DDL + catalog_relations.SCHEMA_SQL)
         except Exception:
             self.db.close()
             raise
@@ -193,6 +213,8 @@ class CatalogStore:
                                   (_pubkey(pubkey),))
             if not row.rowcount:
                 return False
+            self.db.execute("DELETE FROM replica_policy WHERE pubkey=?", (pubkey,))
+            self.db.execute("DELETE FROM catalog_snapshot WHERE pubkey=?", (pubkey,))
             # 既知の世代は保持する。解除した発行者を経由する同一性の連鎖も解消する。
             self._regroup(pubkey)
             return True
@@ -203,6 +225,31 @@ class CatalogStore:
                 SELECT pubkey,label,seq,infohash FROM publishers
                 WHERE enabled=1 AND pubkey<>'local' ORDER BY label,pubkey
             """)]
+
+    def policies(self, network):
+        with self.lock:
+            return [row[0] for row in self.db.execute("""
+                SELECT pubkey FROM replica_policy JOIN publishers USING(pubkey)
+                WHERE enabled=1 AND network=? ORDER BY pubkey
+            """, (network,))]
+
+    def set_policy(self, pubkey, network, enabled):
+        with self._write():
+            if enabled:
+                self.db.execute("INSERT OR REPLACE INTO replica_policy VALUES(?,?)", (_pubkey(pubkey), network))
+            else:
+                self.db.execute("DELETE FROM replica_policy WHERE pubkey=?", (_pubkey(pubkey),))
+
+    def sources(self):
+        with self.lock:
+            return dict(self.db.execute("SELECT pubkey,source FROM catalog_snapshot"))
+
+    def snapshot(self, pubkey):
+        with self.lock:
+            return self.db.execute("""
+                SELECT seq,infohash,signature,raw,digest FROM publishers JOIN catalog_snapshot USING(pubkey)
+                WHERE enabled=1 AND pubkey=?
+            """, (_pubkey(pubkey),)).fetchone()
 
     def recommendations(self):
         with self.lock:
@@ -266,14 +313,14 @@ class CatalogStore:
                     roots[find(other)] = find(rid)
         self.db.executemany("UPDATE entries SET gid=? WHERE rid=?", ((find(rid), rid) for rid in roots))
 
-    def install(self, pubkey, seq, infohash, raw: bytes) -> bool:
+    def install(self, pubkey, seq, infohash, raw: bytes, *, signature=None, source=None) -> bool:
         """通信層で署名と torrent の照合を済ませた目録を取り込む。"""
         _pubkey(pubkey)
         if type(seq) is not int or not 0 <= seq < 2**63:
             raise ValueError("目録のシーケンス番号が不正です。")
         if not isinstance(infohash, str) or not re.fullmatch(r"[0-9a-f]{40}", infohash):
             raise ValueError("目録の info hash が不正です。")
-        items, referrals = _read_catalog(pubkey, raw)
+        items, referrals, relations = _read_catalog(pubkey, raw)
         digest = hashlib.sha256(raw).hexdigest()
         with self._write():
             old = self.db.execute(
@@ -281,21 +328,36 @@ class CatalogStore:
             ).fetchone()
             if not old:
                 raise ValueError("購読中の発行者ではありません。")
+            same = seq == old["seq"]
             if old["seq"] is not None:
                 if seq < old["seq"]:
                     raise ValueError("古い目録は採用できません。")
                 if seq == old["seq"]:
                     if infohash != old["infohash"] or digest != old["digest"]:
                         raise ValueError("同じシーケンス番号で目録の内容が変わっています。")
-                    return False
+                    if signature is None:
+                        return False
+            # 書誌、署名済みの元データ、版を同じトランザクションで置き換える。
+            if signature is not None:
+                self.db.execute("INSERT OR REPLACE INTO catalog_snapshot VALUES (?,?,?,?)",
+                                (pubkey, signature, raw, source))
+            else:
+                self.db.execute("DELETE FROM catalog_snapshot WHERE pubkey=?", (pubkey,))
+            if same:
+                return False
             if digest != old["digest"]:
                 self._replace(pubkey, items)
+                catalog_relations.replace(self.db, pubkey, relations)
                 self.db.execute("DELETE FROM referrals WHERE source=?", (pubkey,))
                 self.db.executemany("INSERT INTO referrals(source,pubkey,label) VALUES(?,?,?)",
                                     ((pubkey, item["pubkey"], item["label"]) for item in referrals))
             self.db.execute("UPDATE publishers SET seq=?,infohash=?,digest=? WHERE pubkey=?",
                             (seq, infohash, digest, pubkey))
             return True
+
+    def relations(self, paper_id):
+        with self.lock:
+            return catalog_relations.lookup(self.db, paper_id)
 
     def replace_local(self, items) -> bool:
         books = _books(items)

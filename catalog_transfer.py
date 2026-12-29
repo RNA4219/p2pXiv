@@ -83,7 +83,45 @@ def seed(node, raw):
             _release(node, handle)
 
 
-def download(node, infohash, cancelled, *, timeout=120):
+def _matches(ti, previous):
+    """検証した新しい Torrent と、長さもハッシュも一致した旧版ピースを返す。"""
+    offsets = {}
+    for offset in range(0, len(previous), PIECE):
+        block = previous[offset:offset + PIECE]
+        offsets[len(block), _v1(block)] = offset
+    for index in range(ti.num_pieces()):
+        size = ti.piece_size(index)
+        offset = offsets.get((size, ti.hash_for_piece(index)))
+        if offset is not None:
+            yield index, previous[offset:offset + size]
+
+
+def _reuse(handle, ti, previous, cancelled, deadline):
+    if not isinstance(previous, bytes) or not 0 < len(previous) <= MAX_CATALOG_BYTES:
+        return
+    # add_piece は非同期。受信を解禁する前に検査を短時間だけ待ち、未確定分は通常転送へ。
+    until = min(time.monotonic() + 1.5, deadline)
+    pending = set()
+    try:
+        for index, block in _matches(ti, previous):
+            if cancelled():
+                raise InterruptedError("目録の同期を取り消しました。")
+            if time.monotonic() >= until:
+                break
+            handle.add_piece(index, block, 0)
+            pending.add(index)
+        while pending and time.monotonic() < until:
+            if cancelled():
+                raise InterruptedError("目録の同期を取り消しました。")
+            pending = {index for index in pending if not handle.have_piece(index)}
+            if pending:
+                time.sleep(0.02)
+    except (AttributeError, RuntimeError, TypeError):
+        # 版ごとの Python バインディングの差異があっても通常受信は継続できる。
+        return
+
+
+def download(node, infohash, cancelled, *, timeout=120, previous=None):
     if not re.fullmatch("[0-9a-f]{40}", infohash):
         raise ValueError("目録の識別子を確認してください。")
     params = lt.parse_magnet_uri("magnet:?xt=urn:btih:" + infohash)
@@ -101,12 +139,18 @@ def download(node, infohash, cancelled, *, timeout=120):
                 if status.errc.value():
                     raise OSError("目録の受信に失敗しました。")
                 if status.has_metadata and not reserved:
-                    size = check_info(handle.torrent_file(), infohash)
+                    ti = handle.torrent_file()
+                    size = check_info(ti, infohash)
                     with node.lock:
                         node._ensure_space(size)
                         node.catalog_reserved += size
                         reserved = size
                     handle.prioritize_files([4])
+                    _reuse(handle, ti, previous, cancelled, deadline)
+                    if cancelled():
+                        raise InterruptedError("目録の同期を取り消しました。")
+                    if time.monotonic() >= deadline:
+                        break
                     handle.unset_flags(F.default_dont_download | F.upload_mode)
                 elif reserved and status.is_seeding:
                     path = Path(folder) / NAME
@@ -115,6 +159,8 @@ def download(node, infohash, cancelled, *, timeout=120):
                     raw = path.read_bytes()
                     if make_torrent(raw)[0] != infohash:
                         raise ValueError("目録の内容が署名された参照先と一致しません。")
+                    if cancelled():
+                        raise InterruptedError("目録の同期を取り消しました。")
                     return raw
                 if time.monotonic() >= connect_at:
                     for peer in node.peers:

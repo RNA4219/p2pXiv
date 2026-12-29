@@ -54,6 +54,11 @@
 }
 .catalogName { font-weight: 600 }
 .catalogEntry .btn { font-size: var(--tiny); padding-inline: var(--space-md); margin-top: var(--space-xs) }
+.catalogReplica { width: 100% }
+.catalogReplicaReview, .catalogInvitation:not(:empty) {
+  margin-top: var(--space-sm); padding: var(--space-md); background: var(--soft); border-radius: var(--radius);
+}
+.catalogReplicaReview > * + *, .catalogInvitation code { margin-top: var(--space-xs) }
 .catalogSubscriptions h2:not(:first-child) { margin-block: var(--space-lg) var(--space-sm) }
 .catalogResults .toolbar { padding-block: 0 var(--space-sm) }
 .catalogResults .toolbar button { margin-left: auto; font-size: var(--tiny) }
@@ -64,6 +69,12 @@
 .catalogSources { margin-block: var(--space-xs) }
 .catalogSources summary { color: var(--green); min-height: var(--hit); padding-block: 10px }
 .catalogSource { padding-inline: var(--space-md); background: var(--soft); font-size: var(--tiny) }
+.catalogRelationControls { width: 100% }
+.catalogRelations { padding-inline: var(--space-sm); max-height: 45dvh; overflow: auto; background: var(--paper) }
+.catalogRelations h4 { margin-top: var(--space-md); font-size: var(--small) }
+.catalogRelation { padding-block: var(--space-sm); border-bottom: 1px solid var(--line) }
+.catalogRelation > * { display: block }
+.catalogNote { white-space: pre-wrap; font-size: var(--small); margin-block: var(--space-xs) }
 .catalogPager { justify-content: space-between; margin-top: var(--space-lg) }
 .catalogPublisher {
   display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-md);

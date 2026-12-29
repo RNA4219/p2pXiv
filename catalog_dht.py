@@ -157,7 +157,7 @@ def _nodes(compact: bytes):
             yield addr, node
 
 
-def _reply(packet: bytes, transaction: bytes, expected: bytes | None) -> dict | None:
+def _reply(packet: bytes, transaction: bytes, expected: bytes | None, *, bootstrap=False) -> dict | None:
     if not 0 < len(packet) <= 1500:
         return None
     try:
@@ -172,8 +172,18 @@ def _reply(packet: bytes, transaction: bytes, expected: bytes | None) -> dict | 
             return None
         if expected is not None and expected != node:
             return None
-        # 曖昧な重複キー・余分な末尾バイト・非正規エンコードを受け付けない。
-        return reply if lt.bencode(message) == packet else None
+        if lt.bencode(message) == packet:
+            return reply
+        # 一部の初期ルーターは応答の最後に実装バージョンを追記する。
+        # find_node の外側に限ってこの並びも厳密に再構成する。署名付き get/put の検査は共通。
+        if (bootstrap and expected is None and set(message) == {b"ip", b"r", b"t", b"v", b"y"}
+                and isinstance(message[b"v"], bytes) and len(message[b"v"]) <= 32
+                and set(reply) == {b"id", b"nodes"} and isinstance(reply[b"nodes"], bytes)):
+            version = message.pop(b"v")
+            alternative = lt.bencode(message)[:-1] + b"1:v" + lt.bencode(version) + b"e"
+            if packet == alternative:
+                return reply
+        return None
     except (RuntimeError, ValueError, TypeError, OverflowError, RecursionError):
         return None
 
@@ -241,7 +251,7 @@ class DHTClient:
             except OSError:
                 continue
             if addr in pending:
-                reply = _reply(packet, *pending[addr])
+                reply = _reply(packet, *pending[addr], bootstrap=method == b"find_node")
                 if reply is not None:
                     del pending[addr]
                     yield addr, reply

@@ -51,7 +51,7 @@ class OfflineNetwork:
         finally:
             self.seeding.remove(key)
 
-    def download(self, node, key, cancelled):
+    def download(self, node, key, cancelled, *, previous=None):
         self.downloads.append(key)
         return self.raw
 
@@ -203,3 +203,64 @@ def test_offline_mode_never_uses_dht(tmp_path, network):
         wait_until(lambda: app.status()["subscriptions"][0]["state"] == "ready")
         assert app.search("観測")["total"] == 1
     assert not network.lookups and not network.announcements
+
+
+def test_replication_preserves_signature_and_follows_editions(tmp_path, network):
+    key = network.publisher
+    with catalog(tmp_path) as app:
+        app.subscribe(key)
+        wait_until(lambda: app.status()["subscriptions"][0]["seq"] == 1)
+        assert not network.announcements and not network.seeding
+        first = network.pointer
+        app.replicate(key, True, "public")
+        wait_until(lambda: network.announcements == [first])
+        assert network.seeding == {first.infohash}
+        old = network.raw
+        network.version(2, "改訂版")
+        new, network.raw = network.raw, old
+        app.sync(key)
+        wait_until(lambda: app.status()["subscriptions"][0]["state"] == "retry")
+        assert app.store.snapshot(key)["raw"] == old
+        assert network.seeding == {first.infohash}
+        network.raw = new
+        network.advance(app, 60)
+        wait_until(lambda: len(network.announcements) == 2)
+        assert network.seeding == {network.pointer.infohash}
+        assert network.announcements == [first, network.pointer]
+        network.advance(app, 3600)
+        wait_until(lambda: len(network.announcements) == 3)
+        assert network.announcements[-1] == network.pointer
+        app.replicate(key, False, "public")
+        assert not network.seeding
+    with catalog(tmp_path) as app:
+        wait_until(lambda: app.status()["subscriptions"][0]["state"] == "ready")
+        assert not network.seeding and len(network.announcements) == 3
+
+
+def test_local_replication_rejects_damaged_snapshot_and_recovers(tmp_path, network):
+    key = network.publisher
+    with catalog(tmp_path, local=True) as app:
+        app.subscribe(key)
+        app.replicate(key, True, "local")
+        app.sync(key, network.pointer)
+        wait_until(lambda: app.status()["subscriptions"][0]["seeding"])
+        app.store.db.execute("UPDATE catalog_snapshot SET signature=?", ("00" * 64,))
+    with catalog(tmp_path, local=True) as app:
+        assert app.status()["subscriptions"][0]["replica_state"] == "error"
+        assert not network.seeding and app.search("観測")["total"] == 1
+        app.sync(key, network.pointer)
+        wait_until(lambda: app.status()["subscriptions"][0]["seeding"])
+        app.unsubscribe(key)
+    assert not network.seeding and not network.announcements and not network.lookups
+
+
+def test_replica_network_scope_does_not_expand(tmp_path, network):
+    with catalog(tmp_path, local=True) as app:
+        app.subscribe(network.publisher)
+        app.replicate(network.publisher, True, "local")
+        app.sync(network.publisher, network.pointer)
+        wait_until(lambda: app.status()["subscriptions"][0]["seeding"])
+    with catalog(tmp_path) as app:
+        wait_until(lambda: app.status()["subscriptions"][0]["state"] == "ready")
+        assert not app.status()["subscriptions"][0]["replicate"]
+        assert not network.seeding and not network.announcements

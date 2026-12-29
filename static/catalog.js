@@ -15,6 +15,18 @@ function catalogSubscriptionKey(text) {
   return key;
 }
 
+// 招待は公開鍵の入力補助。同期用の署名付き参照や追加フィールドは購読 API に渡さない。
+function catalogInvitation(text) {
+  if (text.length > 4096 || !text.trimStart().startsWith('{')) return null;
+  let value;
+  try { value = JSON.parse(text); } catch { return null; }
+  if (value.schema !== 'p2pxiv-publisher-v1' || Object.keys(value).length !== 3 ||
+      typeof value.pubkey !== 'string' || !/^[0-9a-f]{64}$/i.test(value.pubkey) ||
+      typeof value.label !== 'string' || [...value.label].length > 120 ||
+      /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(value.label)) return null;
+  return {pubkey: value.pubkey.toLowerCase(), label: value.label.trim()};
+}
+
 // コピーや送信の対象は、既存APIの公開フィールドのみ。署名の検証は同期APIで行う。
 function validCatalogPointer(value) {
   const hex = (text, size) => typeof text === 'string' && text.length === size && /^[0-9a-f]+$/i.test(text);
@@ -104,13 +116,24 @@ window.createCatalog = function () {
   const subscribeForm = create('form', 'catalogSubscribe');
   const keyInput = input('text', 'catalogKey', 'catalogKey');
   keyInput.required = true;
-  keyInput.maxLength = 512;
+  keyInput.maxLength = 4096;
   keyInput.spellcheck = false;
   keyInput.autocapitalize = 'off';
   keyInput.placeholder = 'magnet:?xs=urn:btpk:…';
   keyInput.setAttribute('aria-describedby', 'catalogKeyHint');
   const keyHint = translated('p', 'catalogKeyHint', 'hint');
   keyHint.id = 'catalogKeyHint';
+  const invitation = create('div', 'catalogInvitation');
+  invitation.setAttribute('role', 'status');
+  let preview = null;
+  function previewInvitation() {
+    preview = catalogInvitation(keyInput.value);
+    invitation.replaceChildren();
+    if (!preview) return;
+    if (preview.label) invitation.append(create('bdi', 'catalogName', preview.label));
+    invitation.append(create('code', '', preview.pubkey), create('p', 'hint', t('catalogCompareKey')));
+  }
+  keyInput.addEventListener('input', previewInvitation);
   const labelInput = input('text', 'catalogLabel', 'catalogLabel');
   labelInput.maxLength = 120;
   const subscribe = translated('button', 'catalogSubscribe', 'btn');
@@ -120,24 +143,31 @@ window.createCatalog = function () {
     const label = translated('label', field.dataset.label);
     label.htmlFor = field.id;
     subscribeForm.append(label, field);
-    if (field === keyInput) subscribeForm.append(keyHint);
+    if (field === keyInput) subscribeForm.append(keyHint, invitation);
   }
   subscribeForm.append(subscribe);
   subscribeForm.addEventListener('submit', event => {
     event.preventDefault();
-    const pubkey = catalogSubscriptionKey(keyInput.value);
+    const invite = catalogInvitation(keyInput.value);
+    if (invite && (invite.pubkey !== preview?.pubkey || invite.label !== preview?.label)) {
+      previewInvitation();
+      return;
+    }
+    const pubkey = invite?.pubkey || catalogSubscriptionKey(keyInput.value);
     if (!pubkey) {
       showError('catalogBadKey');
       keyInput.focus();
       return;
     }
-    post('subscribe', {pubkey, label: labelInput.value.trim()}, 'catalogSubscribed', () => {
+    post('subscribe', {pubkey, label: labelInput.value.trim() || invite?.label || ''}, 'catalogSubscribed', () => {
       subscribeForm.reset();
+      previewInvitation();
       keyInput.focus({preventScroll: true});
     });
   });
+  const starters = create('div');
   const subscriptions = create('div');
-  sidebar.append(subscriptionTitle, subscribeForm, subscriptions);
+  sidebar.append(starters, subscriptionTitle, subscribeForm, subscriptions);
 
   const results = create('section', 'catalogResults');
   const toolbar = create('div', 'toolbar');
@@ -219,13 +249,90 @@ window.createCatalog = function () {
     };
   }
 
+  function candidate(rec, from) {
+    const entry = create('div', 'catalogEntry');
+    if (rec.label) entry.append(create('bdi', 'catalogName', rec.label));
+    entry.append(create('code', '', rec.pubkey));
+    if (from) entry.append(create('p', 'hint', t('catalogFrom', {source: sourceName(from)})));
+    const action = button(t('catalogSubscribe'), 'btn', '', () => {
+      post('subscribe', {pubkey: rec.pubkey, label: rec.label || ''}, 'catalogSubscribed',
+        () => subscriptionTitle.focus({preventScroll: true}));
+    });
+    action.setAttribute('aria-label', t('catalogSubscribe') + ' · ' + sourceName(rec.pubkey));
+    entry.append(action);
+    return entry;
+  }
+
+  function replicaControls(sub) {
+    const box = create('div', 'catalogReplica');
+    const enabled = !sub.replicate;
+    const network = info.network;
+    const title = t(enabled ? 'catalogReplicaEnable' : 'catalogReplicaDisable');
+    if (sub.replicate || sub.seeding || sub.replica_error) {
+      const progress = sub.replica_state === 'announced' ? t('catalogReplicaAnnounced') :
+        statusText({state: sub.replica_state});
+      const sharing = t(sub.seeding ? 'catalogPublishing' : 'catalogStopped');
+      box.append(create('p', 'hint', t('catalogReplicaStatus', {
+        state: [sharing, progress === sharing ? '' : progress].filter(Boolean).join(' · '),
+      })));
+    }
+    if (sub.replica_error) box.append(create('p', 'failure', serverError(sub.replica_error)));
+    if (network === 'local' && sub.seq == null && sub.replica_state === 'queued') {
+      box.append(create('p', 'hint', t('catalogLocalSync')));
+    }
+    const panel = create('div', 'catalogReplicaReview');
+    panel.hidden = true;
+    panel.tabIndex = -1;
+    const toggle = button(title, 'btn', '', () => {
+      toggle.hidden = true;
+      panel.hidden = false;
+      panel.focus();
+    });
+    toggle.setAttribute('aria-label', title + ' · ' + sourceName(sub.pubkey));
+    const cancel = button(t('cancel'), 'btn', '', () => {
+      panel.hidden = true;
+      toggle.hidden = false;
+      toggle.focus();
+    });
+    const confirm = button(t(enabled ? 'catalogReplicaStart' : 'catalogReplicaStop'), 'btn primary', '', () => {
+      if (panel.hidden || !subscriptions.contains(panel)) return;
+      if (info?.network !== network || (state.info && state.info.network !== network)) {
+        panel.hidden = true;
+        toggle.hidden = false;
+        showError('catalogReplicaScope');
+        return;
+      }
+      post('replicate', {pubkey: sub.pubkey, enabled, network},
+        enabled ? 'catalogReplicaEnabled' : 'catalogReplicaDisabled',
+        () => subscriptionTitle.focus({preventScroll: true}));
+    });
+    const controls = create('div', 'catalogActions');
+    controls.append(cancel, confirm);
+    panel.append(create('p', 'catalogName', title), create('code', '', sub.pubkey));
+    if (enabled) {
+      panel.append(create('p', '', t('catalogReplicaHint')),
+        create('p', 'catalogScope', t(network === 'public' ? 'catalogReplicaPublic' : 'catalogLocal')));
+    } else panel.append(create('p', '', t('catalogCopies')));
+    panel.append(controls);
+    box.append(toggle, panel);
+    return box;
+  }
+
   function renderSubscriptions() {
     const previous = pointerInputs;
     pointerInputs = new Map();
     subscriptions.replaceChildren();
+    starters.replaceChildren();
+    previewInvitation();
     subscribe.disabled = publishToggle.disabled = !info;
     scope.textContent = info ? t(info.network === 'public' ? 'catalogPublic' : 'catalogLocal') : t('networkUnavailable');
     if (!info) return;
+    const active = new Set(info.subscriptions.map(sub => sub.pubkey));
+    const suggestions = (info.starters || []).filter(rec => !active.has(rec.pubkey));
+    if (suggestions.length) {
+      starters.append(create('h2', '', t('catalogStarters')), create('p', 'hint', t('catalogCompareKey')));
+      for (const rec of suggestions) starters.append(candidate(rec));
+    }
     if (!info.subscriptions.length) subscriptions.append(create('p', 'hint', t('catalogNoSubscriptions')));
     for (const sub of info.subscriptions) {
       const entry = create('div', 'catalogEntry');
@@ -250,22 +357,12 @@ window.createCatalog = function () {
         if (action === 'sync' && pointer) btn.disabled = ['queued', 'syncing'].includes(sub.state);
         actions.append(btn);
       }
-      entry.append(actions);
+      entry.append(actions, replicaControls(sub));
       subscriptions.append(entry);
     }
     if (!info.recommendations.length) return;
     subscriptions.append(create('h2', '', t('catalogCandidates')), create('p', 'hint', t('catalogCandidatesHint')));
-    for (const rec of info.recommendations) {
-      const entry = create('div', 'catalogEntry');
-      if (rec.label) entry.append(create('bdi', 'catalogName', rec.label));
-      const action = button(t('catalogSubscribe'), 'btn', '', () => {
-        post('subscribe', {pubkey: rec.pubkey, label: rec.label || ''}, 'catalogSubscribed',
-          () => subscriptionTitle.focus({preventScroll: true}));
-      });
-      action.setAttribute('aria-label', t('catalogSubscribe') + ' · ' + sourceName(rec.pubkey));
-      entry.append(create('code', '', rec.pubkey), create('p', 'hint', t('catalogFrom', {source: sourceName(rec.source)})), action);
-      subscriptions.append(entry);
-    }
+    for (const rec of info.recommendations) subscriptions.append(candidate(rec, rec.source));
   }
 
   function acquireAction(item, localIds) {
@@ -277,6 +374,76 @@ window.createCatalog = function () {
       }));
     add.setAttribute('aria-label', t('catalogAcquire') + ' · ' + item.title + ' · ' + sourceName(item.pubkey));
     return add;
+  }
+
+  function renderRelations(data, id) {
+    const groups = [
+      ['versions', 'catalogVersions'], ['next_versions', 'catalogNextVersions'],
+      ['cites', 'catalogCites'], ['cited_by', 'catalogCitedBy'], ['reviews', 'catalogReviews'],
+    ];
+    if (data?.id !== id || typeof data.truncated !== 'boolean' ||
+        !groups.every(([name]) => Array.isArray(data[name]))) throw new ApiError('responseError');
+    const result = create('div', 'catalogRelations');
+    let any = false;
+    for (const [name, heading] of groups) {
+      if (!data[name].length) continue;
+      any = true;
+      result.append(create('h4', '', t(heading)));
+      for (const record of data[name]) {
+        const entry = create('div', 'catalogRelation');
+        if (name === 'reviews') {
+          if (!['review', 'verification'].includes(record.kind) || typeof record.text !== 'string') {
+            throw new ApiError('responseError');
+          }
+          entry.append(create('strong', '', t(record.kind === 'review' ? 'catalogReviewNote' : 'catalogVerification')));
+          const body = create('p', 'catalogNote', record.text);
+          body.dir = 'auto';
+          entry.append(body);
+        } else {
+          if (record.version != null) entry.append(create('strong', '', t('catalogVersion', {seq: record.version})));
+          if (record.previous) entry.append(create('span', '', t('catalogPreviousVersion')),
+            create('code', '', record.previous));
+          if (record.id) entry.append(create('code', '', record.id));
+        }
+        entry.append(create('bdi', 'hint', t('catalogRelationSource', {source: sourceName(record.pubkey)})));
+        if (record.pubkey !== 'local') entry.append(create('code', '', record.pubkey));
+        result.append(entry);
+      }
+    }
+    if (!any) result.append(create('p', 'hint', t('catalogNoRelations')));
+    if (data.truncated) result.append(create('p', 'catalogScope', t('catalogRelationsLimited')));
+    return result;
+  }
+
+  function relationControls(id) {
+    const block = create('div', 'catalogRelationControls');
+    const content = create('div');
+    content.setAttribute('role', 'status');
+    const toggle = button(t('catalogRelations'), 'btn', '', async () => {
+      if (toggle.disabled) return;
+      if (toggle.getAttribute('aria-expanded') === 'true') {
+        content.replaceChildren();
+        toggle.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      toggle.disabled = true;
+      content.textContent = t('loading');
+      try {
+        if (!/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(id)) throw new ApiError('responseError');
+        const data = await request('/api/catalog/relations/' + id);
+        if (!rows.contains(block)) return;
+        content.replaceChildren(renderRelations(data, id));
+        toggle.setAttribute('aria-expanded', 'true');
+      } catch (error) {
+        content.textContent = messageText(error instanceof ApiError ? error : 'connectionError');
+      } finally {
+        toggle.disabled = false;
+      }
+    });
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-label', t('catalogRelations') + ' · ' + id);
+    block.append(toggle, content);
+    return block;
   }
 
   function renderResult(item, localIds) {
@@ -297,6 +464,7 @@ window.createCatalog = function () {
       summary.append(create('bdi', '', sourceName(key)));
     });
     sources.append(summary);
+    const relations = new Set();
     for (const variant of item.variants.length ? item.variants : [item]) {
       const source = create('div', 'catalogSource');
       source.append(create('bdi', 'catalogName', variant.title || item.title),
@@ -304,6 +472,10 @@ window.createCatalog = function () {
         create('code', '', 'ID · ' + variant.id));
       if (variant.doi) source.append(create('bdi', '', 'DOI · ' + variant.doi));
       if (variant.sha256) source.append(create('code', '', 'SHA-256 · ' + variant.sha256));
+      if (!relations.has(variant.id)) {
+        source.append(relationControls(variant.id));
+        relations.add(variant.id);
+      }
       if (variant.pubkey !== item.pubkey || variant.id !== item.id) source.append(acquireAction(variant, localIds));
       sources.append(source);
     }
@@ -446,6 +618,7 @@ window.createCatalog = function () {
       publisher.append(create('p', 'catalogScope', t(review.network === 'public' ? 'catalogPublic' : 'catalogLocal')),
         create('p', '', t(empty ? 'catalogEmptyWarning' : 'catalogPublishHint')),
         create('p', 'hint', t('catalogCopies')));
+      if (info.has_relations) publisher.append(create('p', 'catalogScope', t('catalogRelationsWarning')));
       if (included.length) {
         publisher.append(create('strong', '', t('catalogPapers')));
         for (const p of included) {
@@ -522,9 +695,11 @@ window.createCatalog = function () {
 
   function setInfo(data, background = false) {
     if (!['local', 'public'].includes(data.network) || !Array.isArray(data.subscriptions) ||
-        !Array.isArray(data.recommendations)) throw new ApiError('responseError');
+        !Array.isArray(data.recommendations) ||
+        (data.starters !== undefined && !Array.isArray(data.starters))) throw new ApiError('responseError');
     if (background && JSON.stringify(info) === JSON.stringify(data)) return;
     const changed = data.network !== info?.network || data.publisher !== info?.publisher ||
+      data.has_relations !== info?.has_relations ||
       JSON.stringify(data.subscriptions.map(s => s.pubkey)) !== JSON.stringify(info?.subscriptions.map(s => s.pubkey));
     info = data;
     if (changed || !background) review = null;
@@ -539,7 +714,9 @@ window.createCatalog = function () {
   function pollSync() {
     clearTimeout(syncTimer);
     if (!info || root.hidden || saving) return;
-    const states = [info.publication_state, ...info.subscriptions.map(s => s.state)];
+    // 未取得の目録は初回同期まで複製を開始できない。購読の状態だけを監視する。
+    const states = [info.publication_state, ...info.subscriptions.flatMap(s =>
+      s.seq == null && s.replica_state === 'queued' ? [s.state] : [s.state, s.replica_state])];
     const pending = states.some(s => s === 'queued' || s === 'syncing');
     if (pending || (info.network === 'public' && states.includes('retry'))) {
       syncTimer = setTimeout(() => document.hidden ? pollSync() : loadInfo(true), pending ? 3000 : 15000);
