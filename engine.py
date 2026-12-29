@@ -8,13 +8,14 @@ import shutil
 import sqlite3
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
 import libtorrent as lt
 
+from archive_checks import ARCHIVE_ERRORS as ARCHIVE_ERRORS
+from archive_checks import ArchiveChecks
 from catalog_store import CatalogStore
 from catalog_service import CatalogService
 from metainfo import (MAX_META, archive_digest, audit_web_seeds, check_files, create_pdf, identifier, read_magnet,
@@ -23,29 +24,6 @@ from metainfo import (MAX_META, archive_digest, audit_web_seeds, check_files, cr
 FLAGS = lt.torrent_flags
 LOW_SPACE = "保存先の空き容量が不足しています。他の受信を一時停止するか、空き容量を増やしてください。"
 NO_SPACE_INFO = "保存先の空き容量を確認できません。"
-ARCHIVE_ERRORS = {
-    "missing": "保存したZIPが見つかりません。",
-    "mismatch": "ZIPのSHA-256が一致しません。配布を停止しました。",
-    "unreadable": "ZIPを読み取れません。保存先を確認してください。",
-}
-
-
-def _check_archive(path, expected, size):
-    """ZIPを展開せず、照合中にファイルが変わった場合も成功扱いしない。"""
-    try:
-        before = path.lstat()
-        if path.is_symlink() or not path.is_file():
-            return "unreadable"
-        if before.st_size != size or sha256(path) != expected:
-            return "mismatch"
-        after = path.lstat()
-        if not os.path.samestat(before, after) or before.st_mtime_ns != after.st_mtime_ns or after.st_size != size:
-            return "unreadable"
-        return "verified"
-    except FileNotFoundError:
-        return "missing"
-    except OSError:
-        return "unreadable"
 
 
 def make_session(port, public):
@@ -106,11 +84,7 @@ class Node:
             torrent BLOB, uri TEXT, active INTEGER NOT NULL,
             sample INTEGER NOT NULL, digest TEXT NOT NULL DEFAULT '',
             verified INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '')""")
-        self.db.execute("""CREATE TABLE IF NOT EXISTS archive_checks (
-            id TEXT PRIMARY KEY, saved_at TEXT, checked_at TEXT NOT NULL, result TEXT NOT NULL)""")
-        self.archives = {}
-        self.archive_jobs = {}
-        self.archive_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="p2pxiv-zip")
+        self.archives = ArchiveChecks(self.db, self._path)
         self.session = make_session(port, public)
         self.handles = {}
         self.files = {}
@@ -124,14 +98,16 @@ class Node:
         self._catalog_indexed = -1
         self.catalog_store = CatalogStore(self.root / "catalog.sqlite3")
         self.stopping = threading.Event()
+        rechecks = []
         for row in self.db.execute("SELECT * FROM papers"):
             self._restore(row)
-        for key, archive in self.archives.items():
-            if self._row(key)["verified"] or archive["checked_at"]:
-                self._queue_archive(key)
+            if self.archives.can_recheck(row["id"], row["verified"]):
+                rechecks.append(row["id"])
+        for key in rechecks:
+            self._queue_archive(key)
         self._guard_space()
         for row in self.db.execute("SELECT id FROM papers WHERE active=1 AND error=''"):
-            if row["id"] not in self.archive_jobs:
+            if not self.archives.checking(row["id"]):
                 self.handles[row["id"]].resume()
         self.catalogs = CatalogService(self)
         self.worker = threading.Thread(target=self._watch, daemon=True, name="p2pxiv-torrent")
@@ -200,59 +176,26 @@ class Node:
             raise ValueError("Torrentを読み込めません。登録済みか確認してください。") from None
         self.handles[key] = handle
         if expected:
-            check = self.db.execute("SELECT * FROM archive_checks WHERE id=?", (key,)).fetchone()
-            self.archives[key] = dict(expected=expected, saved_at=check["saved_at"] if check else None,
-                                      checked_at=check["checked_at"] if check else None,
-                                      result=check["result"] if check else "pending")
+            self.archives.register(key, expected)
 
     def _queue_archive(self, key):
-        if key in self.archive_jobs:
+        if self.archives.checking(key):
             return
-        archive = self.archives[key]
         file = self.files[key][0]
         self.handles[key].pause()
-        archive["result"] = "checking"
-        self.archive_jobs[key] = self.archive_pool.submit(
-            self._read_archive, key, file["name"], archive["expected"], file["size"])
-
-    def _read_archive(self, key, name, expected, size):
-        try:
-            path = self._path(key, name)
-        except (OSError, ValueError, RuntimeError):
-            return "unreadable"
-        return _check_archive(path, expected, size)
+        self.archives.submit(key, file["name"], file["size"])
 
     def _finish_archives(self):
-        for key, job in list(self.archive_jobs.items()):
-            if not job.done():
-                continue
-            result = "unreadable" if job.exception() else job.result()
-            archive = self.archives[key]
-            now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
-            ok = result == "verified"
-            saved = archive["saved_at"] or (now if ok else None)
-            # 照合記録と配布可否を同じトランザクションで確定する。
-            with self.db:
-                self.db.execute("BEGIN IMMEDIATE")
-                self.db.execute("INSERT OR REPLACE INTO archive_checks VALUES (?,?,?,?)",
-                                (key, saved, now, result))
-                if ok:
-                    self.db.execute("UPDATE papers SET verified=1,digest=?,error='' WHERE id=?",
-                                    (archive["expected"], key))
-                else:
-                    self.db.execute("UPDATE papers SET verified=0,active=0,digest='',error=? WHERE id=?",
-                                    (ARCHIVE_ERRORS[result], key))
-            archive.update(result=result, saved_at=saved, checked_at=now)
+        for key, ok in self.archives.completed():
             self._catalog_revision += 1
-            del self.archive_jobs[key]
+            # 照合中に一時停止された場合は、成功しても再開しない。
             if ok and self._row(key)["active"]:
                 self.handles[key].resume()
 
     def recheck_archive(self, key):
         with self.lock:
             row = self._row(key)
-            archive = self.archives.get(key)
-            if not archive or (not row["verified"] and not archive["checked_at"]):
+            if not self.archives.can_recheck(key, row["verified"]):
                 raise ValueError("転送状態が変わりました。一覧を更新してください。")
             self._queue_archive(key)
             return self.get(key)
@@ -441,7 +384,7 @@ class Node:
                 ).fetchall()
                 for row in rows:
                     key = row["id"]
-                    if key in self.archive_jobs:
+                    if self.archives.checking(key):
                         continue
                     if not row["active"] and key not in self.metadata_requests:
                         continue
@@ -457,7 +400,8 @@ class Node:
     def _view(self, row):
         key = row["id"]
         stat = self.handles[key].status()
-        if key in self.archive_jobs:
+        checking = self.archives.checking(key)
+        if checking:
             state = "checking"
         elif row["error"]:
             state = "error"
@@ -485,8 +429,8 @@ class Node:
                     metadata_only=key in self.metadata_requests,
                     size=sum(f["size"] for f in self.files[key]), peers=stat.num_peers,
                     down=stat.download_payload_rate, up=stat.upload_payload_rate,
-                    archive=dict(self.archives[key]) if key in self.archives else None,
-                    sha256="" if key in self.archive_jobs else row["digest"], magnet=self.links[key], has_pdf=available,
+                    archive=self.archives.view(key),
+                    sha256="" if checking else row["digest"], magnet=self.links[key], has_pdf=available,
                     has_torrent=bool(row["torrent"]), error=row["error"],
                     sample=bool(row["sample"]), files=self.files[key])
 
@@ -501,7 +445,7 @@ class Node:
                 return
             rows = self.db.execute("SELECT id,meta,digest FROM papers")
             self.catalog_store.replace_local(
-                dict(json.loads(meta), id=key, sha256=digest if key not in self.archive_jobs else "",
+                dict(json.loads(meta), id=key, sha256="" if self.archives.checking(key) else digest,
                      size=sum(f["size"] for f in self.files[key]))
                 for key, meta, digest in rows
             )
@@ -540,10 +484,9 @@ class Node:
             row = self._row(id)
             handle = self.handles[id]
             if action == "start":
-                if id in self.metadata_requests or id in self.archive_jobs:
+                if id in self.metadata_requests or self.archives.checking(id):
                     raise ValueError("転送状態が変わりました。一覧を更新してください。")
-                if id in self.archives and self.archives[id]["result"] in ARCHIVE_ERRORS:
-                    raise ValueError(ARCHIVE_ERRORS[self.archives[id]["result"]])
+                self.archives.require_startable(id)
                 if not row["verified"]:
                     self._ensure_space(self._remaining(id, handle.status()), id)
                 self._allow_payload(id, handle)
@@ -589,7 +532,7 @@ class Node:
         self.stopping.set()
         self.catalogs.close()
         self.worker.join()
-        self.archive_pool.shutdown(wait=True, cancel_futures=True)
+        self.archives.close()
         with self.lock:
             self.session.pause()
             self.handles.clear()

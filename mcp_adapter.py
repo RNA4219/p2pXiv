@@ -14,7 +14,7 @@ from cli_i18n import MESSAGES
 from metainfo import MAX_PDF
 
 if TYPE_CHECKING:
-    from api import Commands
+    from paper_commands import Commands
 
 
 def _text(path, page: int, max_chars: int):
@@ -80,7 +80,7 @@ def make_mcp(commands: "Commands", *, lang: str = "ja", read_only: bool = False)
         path = await commands.run(commands.paper, node.pdf, id)
         return await commands.run(_text, path, page, max_chars)
 
-    # 参照専用モードでは上の5ツールだけを登録する。
+    # 参照専用モードでは、ここまでの参照ツールだけを登録する。
     if read_only:
         return server
 

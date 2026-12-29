@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import threading
 import time
 import zipfile
 from contextlib import closing
@@ -9,6 +10,7 @@ from contextlib import closing
 import libtorrent as lt
 import pytest
 
+import archive_checks
 import engine
 from metainfo import archive_digest, audit_web_seeds, read_torrent
 
@@ -152,3 +154,57 @@ def test_archive_rejects_wrong_hash_at_completion(tmp_path):
         assert item["status"] == "error" and item["archive"]["saved_at"] is None
         assert not item["sha256"] and path.exists()
         assert not node._row(key)["verified"] and not node._row(key)["active"]
+
+
+def test_pause_during_single_recheck_is_preserved(tmp_path, monkeypatch):
+    key, path, raw = sample_archive(tmp_path, "pause")
+    entered, release = threading.Event(), threading.Event()
+    calls = []
+    digest = archive_checks.sha256
+
+    def delayed_digest(file):
+        calls.append(file)
+        entered.set()
+        assert release.wait(10)
+        return digest(file)
+
+    with closing(engine.Node(tmp_path)) as node:
+        node.add(raw, start=True)
+        before = wait_archive(node, key, "verified")
+        monkeypatch.setattr(archive_checks, "sha256", delayed_digest)
+        try:
+            assert node.recheck_archive(key)["status"] == "checking"
+            assert entered.wait(5)
+            again = node.recheck_archive(key)
+            assert again["archive"]["result"] == "checking" and not again["sha256"]
+            with pytest.raises(ValueError, match="転送状態"):
+                node.action(key, "start")
+            node.action(key, "pause")
+        finally:
+            release.set()
+        item = wait_archive(node, key, "verified")
+        assert calls == [path]
+        assert item["status"] == "paused" and item["sha256"] == path.stem
+        assert item["archive"]["saved_at"] == before["archive"]["saved_at"]
+        assert item["archive"]["checked_at"] > before["archive"]["checked_at"]
+
+
+def test_archive_worker_failure_allows_manual_recovery(tmp_path, monkeypatch):
+    key, path, raw = sample_archive(tmp_path, "retry")
+
+    def unavailable(_):
+        raise RuntimeError("照合ワーカーの内部エラー")
+
+    with closing(engine.Node(tmp_path)) as node:
+        with monkeypatch.context() as patch:
+            patch.setattr(archive_checks, "sha256", unavailable)
+            node.add(raw, start=True)
+            item = wait_archive(node, key, "unreadable")
+            assert item["error"] == engine.ARCHIVE_ERRORS["unreadable"]
+            assert item["archive"]["saved_at"] is None and not item["sha256"]
+            with pytest.raises(ValueError, match="ZIPを読み取れません"):
+                node.action(key, "start")
+        node.recheck_archive(key)
+        recovered = wait_archive(node, key, "verified")
+        assert recovered["status"] == "paused" and not recovered["error"]
+        assert recovered["sha256"] == path.stem and recovered["archive"]["saved_at"]
