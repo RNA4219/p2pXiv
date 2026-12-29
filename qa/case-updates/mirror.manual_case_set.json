@@ -1,0 +1,211 @@
+{
+  "feature_id": "CASE-SYNC",
+  "spec_revision": "case-sync-v1",
+  "manual_cases": [
+    {
+      "tc_id": "TC-001",
+      "title": "同期失敗中の一致",
+      "revision": "a598418b4402405bf663d8fabf5b4424af906f7bb2eedeaf92a51fa23126f791",
+      "oracle_revision": "875dbc122c4441abfcf0d513b724cb5b89bb2f619d06d400ee4c9844559464b1",
+      "priority": "P0",
+      "primary_view": "black",
+      "techniques": [
+        "state_transition"
+      ],
+      "preconditions": [
+        "Bと配布版が一致し、確認成功後に同期が失敗"
+      ],
+      "source_ref": {
+        "type": "spec",
+        "refs": [
+          "AC-1"
+        ]
+      },
+      "steps": [
+        "Bの詳細で更新を確認"
+      ],
+      "expected_results": [
+        "ミラーと一致しても直近の同期が失敗していれば、最後の確認成功日時と警告を表示する。"
+      ],
+      "oracle": {
+        "type": "specified",
+        "refs": [
+          "AC-1"
+        ]
+      },
+      "estimate_minutes": 2,
+      "trace_to": [
+        "OBS-SYNC-01",
+        "RISK-01"
+      ],
+      "status": "active",
+      "content_hash": "sha256:a598418b4402405bf663d8fabf5b4424af906f7bb2eedeaf92a51fa23126f791",
+      "case_revision": "a598418b4402405bf663d8fabf5b4424af906f7bb2eedeaf92a51fa23126f791"
+    },
+    {
+      "tc_id": "TC-002",
+      "title": "ミラーとの相違",
+      "revision": "04fc4f5aa415d18130b7746f630dac33aa701bdda864b6a57ff0c0496c33b745",
+      "oracle_revision": "517644b31459b583501b596a0a3fc4c25d5dc13c981b2ea96a01541a3986786a",
+      "priority": "P1",
+      "primary_view": "black",
+      "techniques": [
+        "equivalence_partitioning"
+      ],
+      "preconditions": [
+        "手元のAと配布版Bが異なる"
+      ],
+      "source_ref": {
+        "type": "spec",
+        "refs": [
+          "AC-2"
+        ]
+      },
+      "steps": [
+        "Aの詳細で更新を確認"
+      ],
+      "expected_results": [
+        "ミラーと異なる場合も、同じ配布版の確認成功日時と差分を示す。"
+      ],
+      "oracle": {
+        "type": "specified",
+        "refs": [
+          "AC-2"
+        ]
+      },
+      "estimate_minutes": 2,
+      "trace_to": [
+        "OBS-SYNC-02",
+        "RISK-02"
+      ],
+      "status": "active",
+      "content_hash": "sha256:04fc4f5aa415d18130b7746f630dac33aa701bdda864b6a57ff0c0496c33b745",
+      "case_revision": "04fc4f5aa415d18130b7746f630dac33aa701bdda864b6a57ff0c0496c33b745"
+    },
+    {
+      "tc_id": "TC-003",
+      "title": "版の切替",
+      "revision": "6c6e4d9926e52aecd48b5d4ac5f180a4ccd75c35ab95ba6294e2dc65ecaa5e6f",
+      "oracle_revision": "36f492bb4e3b2ae32c618c43c250d5749a7c139945c8595c9979a748bf961bf0",
+      "priority": "P0",
+      "primary_view": "black",
+      "techniques": [
+        "equivalence_partitioning"
+      ],
+      "preconditions": [
+        "取得した目録と同期情報のコミットが異なる"
+      ],
+      "source_ref": {
+        "type": "spec",
+        "refs": [
+          "AC-3"
+        ]
+      },
+      "steps": [
+        "Aの詳細で再度更新を確認"
+      ],
+      "expected_results": [
+        "同期情報が取得不能または版が不一致なら、確認時刻は不明とし、ZIPの比較結果を残す。"
+      ],
+      "oracle": {
+        "type": "specified",
+        "refs": [
+          "AC-3"
+        ]
+      },
+      "estimate_minutes": 2,
+      "trace_to": [
+        "OBS-SYNC-03",
+        "RISK-03"
+      ],
+      "status": "active",
+      "content_hash": "sha256:6c6e4d9926e52aecd48b5d4ac5f180a4ccd75c35ab95ba6294e2dc65ecaa5e6f",
+      "case_revision": "6c6e4d9926e52aecd48b5d4ac5f180a4ccd75c35ab95ba6294e2dc65ecaa5e6f"
+    },
+    {
+      "tc_id": "TC-004",
+      "title": "同期の復旧",
+      "revision": "aaa2e6c630efe1b733fb11a4a646cb9147b699a4ab800b74dd72c0c98b83cf10",
+      "oracle_revision": "1390ab225065a0f17ffd7857a26ac53ede6f57d270d91993fb7ca0157fb3bfc1",
+      "priority": "P1",
+      "primary_view": "black",
+      "techniques": [
+        "state_transition"
+      ],
+      "preconditions": [
+        "同期失敗の表示後に同一版の確認が成功"
+      ],
+      "source_ref": {
+        "type": "spec",
+        "refs": [
+          "AC-4"
+        ]
+      },
+      "steps": [
+        "Bで再利用期間の経過後に再確認"
+      ],
+      "expected_results": [
+        "再確認が成功したら新しい確認日時を表示し、失敗の警告を消す。"
+      ],
+      "oracle": {
+        "type": "specified",
+        "refs": [
+          "AC-4"
+        ]
+      },
+      "estimate_minutes": 2,
+      "trace_to": [
+        "OBS-SYNC-04",
+        "RISK-04"
+      ],
+      "status": "active",
+      "content_hash": "sha256:aaa2e6c630efe1b733fb11a4a646cb9147b699a4ab800b74dd72c0c98b83cf10",
+      "case_revision": "aaa2e6c630efe1b733fb11a4a646cb9147b699a4ab800b74dd72c0c98b83cf10"
+    },
+    {
+      "tc_id": "TC-005",
+      "title": "端末内で比較",
+      "revision": "d9289dd07e3655d3a5c62d31dff66758f49837df4fd9b5db9fcfd02ffd7229e0",
+      "oracle_revision": "cd7ce8cde736a9762a922140363655c38f5bdde2629ef0060db355c7cf204920",
+      "priority": "P0",
+      "primary_view": "black",
+      "techniques": [
+        "equivalence_partitioning"
+      ],
+      "preconditions": [
+        "端末内モードでAとBを受信済み"
+      ],
+      "source_ref": {
+        "type": "spec",
+        "refs": [
+          "AC-5"
+        ]
+      },
+      "steps": [
+        "Bで更新確認の可否を調べてAと端末内で比較"
+      ],
+      "expected_results": [
+        "端末内モードの更新確認は無効とし、端末内での比較に元サイトの時刻を付けない。"
+      ],
+      "oracle": {
+        "type": "specified",
+        "refs": [
+          "AC-5"
+        ]
+      },
+      "estimate_minutes": 2,
+      "trace_to": [
+        "OBS-SYNC-05",
+        "RISK-05"
+      ],
+      "status": "active",
+      "content_hash": "sha256:d9289dd07e3655d3a5c62d31dff66758f49837df4fd9b5db9fcfd02ffd7229e0",
+      "case_revision": "d9289dd07e3655d3a5c62d31dff66758f49837df4fd9b5db9fcfd02ffd7229e0"
+    }
+  ],
+  "exploratory_charters": [],
+  "evidence_binding": {
+    "mode": "case_revision",
+    "model_hash": "02aa799c70c5657028a068d84d404f2726a7c991d7e8a107da64d8e062be5f58"
+  }
+}

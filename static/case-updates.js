@@ -8,17 +8,20 @@
     caseDisabled: '更新の確認には公開モードが必要です。',
     caseLocalHint: 'この版と比較する受信済みの版',
     caseCompare: '端末内で比較',
-    caseChecking: '最新版を確認しています…',
+    caseChecking: 'ミラーと比較しています…',
     caseComparing: '端末内で比較しています…',
-    caseCurrent: 'この版は最新です',
-    caseAvailable: '別の版が公開されています',
+    caseCurrent: 'ミラーの配布版と一致しています',
+    caseAvailable: 'ミラーの配布版と異なります',
+    caseSourceCheck: '元サイトの最終確認（成功）',
+    caseSourceUnknown: '確認時刻は不明です',
+    caseSourceStale: '直近の同期に失敗しました。ミラーの内容が古い可能性があります。',
     caseCompared: 'この版から選択した版への変更',
     caseAdded: '追加 {count} 件',
     caseRemoved: '削除 {count} 件',
     caseChanged: '変更 {count} 件',
     caseUnchanged: '変更なし {count} 件',
-    caseGuide: '最新版の配布ガイド',
-    caseTorrent: '最新版の .torrent を取得',
+    caseGuide: 'ミラーの配布ガイド',
+    caseTorrent: 'ミラーの .torrent を取得',
     caseUpdateError: '更新を確認できませんでした。しばらくしてから、もう一度お試しください。',
     caseCompareError: '両方の事例集の ZIP を読み取れるか確認してください。',
   });
@@ -31,15 +34,18 @@
     caseCompare: 'Compare on this device',
     caseChecking: 'Checking for updates…',
     caseComparing: 'Comparing on this device…',
-    caseCurrent: 'This version is up to date',
-    caseAvailable: 'A different version is available',
+    caseCurrent: 'Matches the mirror’s ZIP',
+    caseAvailable: 'Differs from the mirror’s ZIP',
+    caseSourceCheck: 'Last successful source check',
+    caseSourceUnknown: 'Time unknown',
+    caseSourceStale: 'The last sync failed. The mirror may be out of date.',
     caseCompared: 'Changes from this version to the selected version',
     caseAdded: 'Added {count}',
     caseRemoved: 'Removed {count}',
     caseChanged: 'Changed {count}',
     caseUnchanged: 'Unchanged {count}',
-    caseGuide: 'Latest release guide',
-    caseTorrent: 'Get the latest .torrent',
+    caseGuide: 'Mirror download guide',
+    caseTorrent: 'Get the mirror’s .torrent',
     caseUpdateError: 'Could not check for updates. Try again later.',
     caseCompareError: 'Check that both case collection ZIP files are readable.',
   });
@@ -52,15 +58,18 @@
     caseCompare: '在本机比较',
     caseChecking: '正在检查更新…',
     caseComparing: '正在本机比较…',
-    caseCurrent: '这是最新版本',
-    caseAvailable: '已发布其他版本',
+    caseCurrent: '与镜像站提供的 ZIP 一致',
+    caseAvailable: '与镜像站提供的 ZIP 不同',
+    caseSourceCheck: '上次成功检查源站的时间',
+    caseSourceUnknown: '时间未知',
+    caseSourceStale: '最近一次同步失败，镜像内容可能已过期。',
     caseCompared: '从当前版本到所选版本的变化',
     caseAdded: '新增 {count} 个',
     caseRemoved: '移除 {count} 个',
     caseChanged: '更改 {count} 个',
     caseUnchanged: '未更改 {count} 个',
-    caseGuide: '最新版获取指南',
-    caseTorrent: '获取最新版 .torrent 文件',
+    caseGuide: '镜像站下载指南',
+    caseTorrent: '获取镜像站的 .torrent 文件',
     caseUpdateError: '无法检查更新，请稍后重试。',
     caseCompareError: '请确认两个案例集的 ZIP 文件均可读取。',
   });
@@ -73,15 +82,18 @@
     caseCompare: '이 기기에서 비교',
     caseChecking: '업데이트를 확인하는 중…',
     caseComparing: '이 기기에서 비교하는 중…',
-    caseCurrent: '최신 버전입니다',
-    caseAvailable: '다른 버전이 공개되었습니다',
+    caseCurrent: '미러의 ZIP과 일치합니다',
+    caseAvailable: '미러의 ZIP과 다릅니다',
+    caseSourceCheck: '원본 사이트 확인에 마지막으로 성공한 시각',
+    caseSourceUnknown: '시간을 알 수 없습니다',
+    caseSourceStale: '최근 동기화에 실패했습니다. 미러의 내용이 오래되었을 수 있습니다.',
     caseCompared: '이 버전에서 선택한 버전으로 바뀐 내용',
     caseAdded: '추가 {count}건',
     caseRemoved: '삭제 {count}건',
     caseChanged: '변경 {count}건',
     caseUnchanged: '변경 없음 {count}건',
-    caseGuide: '최신 버전 배포 안내',
-    caseTorrent: '최신 .torrent 파일 받기',
+    caseGuide: '미러 다운로드 안내',
+    caseTorrent: '미러의 .torrent 파일 받기',
     caseUpdateError: '업데이트를 확인할 수 없습니다. 잠시 후 다시 시도하세요.',
     caseCompareError: '두 사례 모음의 ZIP 파일을 모두 읽을 수 있는지 확인하세요.',
   });
@@ -94,15 +106,18 @@
     caseCompare: 'Comparar en este dispositivo',
     caseChecking: 'Buscando actualizaciones…',
     caseComparing: 'Comparando en este dispositivo…',
-    caseCurrent: 'Esta versión está al día',
-    caseAvailable: 'Hay otra versión disponible',
+    caseCurrent: 'Coincide con el ZIP de la réplica',
+    caseAvailable: 'Difiere del ZIP de la réplica',
+    caseSourceCheck: 'Última comprobación correcta del sitio de origen',
+    caseSourceUnknown: 'Hora desconocida',
+    caseSourceStale: 'La última sincronización falló. La réplica podría estar desactualizada.',
     caseCompared: 'Cambios de esta versión a la seleccionada',
     caseAdded: 'Casos añadidos {count}',
     caseRemoved: 'Casos eliminados {count}',
     caseChanged: 'Casos modificados {count}',
     caseUnchanged: 'Casos sin cambios {count}',
-    caseGuide: 'Guía de la última versión',
-    caseTorrent: 'Obtener el último archivo .torrent',
+    caseGuide: 'Guía de descarga de la réplica',
+    caseTorrent: 'Obtener el archivo .torrent de la réplica',
     caseUpdateError: 'No se pudieron buscar actualizaciones. Vuelve a intentarlo más tarde.',
     caseCompareError: 'Comprueba que se puedan leer los dos archivos ZIP de casos.',
   });
@@ -115,15 +130,18 @@
     caseCompare: 'Comparer sur cet appareil',
     caseChecking: 'Vérification des mises à jour…',
     caseComparing: 'Comparaison sur cet appareil…',
-    caseCurrent: 'Cette version est à jour',
-    caseAvailable: 'Une autre version est disponible',
+    caseCurrent: 'Identique au ZIP du miroir',
+    caseAvailable: 'Différent du ZIP du miroir',
+    caseSourceCheck: 'Dernière vérification réussie du site source',
+    caseSourceUnknown: 'Heure inconnue',
+    caseSourceStale: 'La dernière synchronisation a échoué. Le miroir peut être obsolète.',
     caseCompared: 'Changements entre cette version et la version sélectionnée',
     caseAdded: 'Cas ajoutés {count}',
     caseRemoved: 'Cas supprimés {count}',
     caseChanged: 'Cas modifiés {count}',
     caseUnchanged: 'Cas inchangés {count}',
-    caseGuide: 'Guide de la dernière version',
-    caseTorrent: 'Obtenir le dernier fichier .torrent',
+    caseGuide: 'Guide de téléchargement du miroir',
+    caseTorrent: 'Obtenir le fichier .torrent du miroir',
     caseUpdateError: 'Impossible de vérifier les mises à jour. Réessayez plus tard.',
     caseCompareError: 'Vérifiez que les deux fichiers ZIP de cas sont lisibles.',
   });
@@ -152,8 +170,26 @@
     const heading = remote ? (data.current ? 'caseCurrent' : 'caseAvailable') : 'caseCompared';
     box.append(create('h5', '', t(heading)));
     if (remote) {
-      box.append(create('p', 'hint', 'Human-Slop-Papers · ' + data.commit.slice(0, 12)));
-      box.append(create('p', 'hint', 'SHA-256 · ' + data.sha256));
+      const source = data.source;
+      const checked = source && ['ok', 'stale'].includes(source.state) &&
+        typeof source.checked_at === 'string' && /(?:Z|[+-]\d\d:\d\d)$/.test(source.checked_at) &&
+        Number.isFinite(Date.parse(source.checked_at));
+      const line = create('p', '', t('caseSourceCheck') + ' · ');
+      if (checked) {
+        const date = new Date(source.checked_at);
+        const time = create('time', '', date.toLocaleString(lang, {dateStyle: 'medium', timeStyle: 'long'}));
+        time.dateTime = source.checked_at;
+        line.append(time);
+      } else {
+        line.append(t('caseSourceUnknown'));
+      }
+      box.append(line);
+      if (source?.state === 'stale') box.append(create('p', 'failure', t('caseSourceStale')));
+      for (const [label, value] of [['Human-Slop-Papers', data.commit.slice(0, 12)], ['SHA-256', data.sha256]]) {
+        const identifier = create('p', 'hint', label + ' · ');
+        identifier.append(create('code', '', value));
+        box.append(identifier);
+      }
     }
     for (const [name, key] of groups) {
       const label = t(key, {count: numeric(data[name].length)});

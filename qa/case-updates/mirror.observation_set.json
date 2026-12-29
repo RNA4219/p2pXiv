@@ -1,0 +1,95 @@
+{
+  "feature_id": "CASE-SYNC",
+  "observations": [
+    {
+      "id": "OBS-SYNC-01",
+      "title": "同期失敗中の一致",
+      "view": "black",
+      "coverage_item_id": "COV-01",
+      "mandatory": true,
+      "techniques": [
+        "state_transition"
+      ],
+      "source_refs": [
+        {
+          "id": "AC-1",
+          "kind": "ac",
+          "excerpt": "ミラーと一致しても直近の同期が失敗していれば、最後の確認成功日時と警告を表示する。"
+        }
+      ],
+      "rationale": "確認に失敗した時刻を成功と取り違える"
+    },
+    {
+      "id": "OBS-SYNC-02",
+      "title": "ミラーとの相違",
+      "view": "black",
+      "coverage_item_id": "COV-02",
+      "mandatory": true,
+      "techniques": [
+        "equivalence_partitioning"
+      ],
+      "source_refs": [
+        {
+          "id": "AC-2",
+          "kind": "ac",
+          "excerpt": "ミラーと異なる場合も、同じ配布版の確認成功日時と差分を示す。"
+        }
+      ],
+      "rationale": "旧版を配布版と誤認する"
+    },
+    {
+      "id": "OBS-SYNC-03",
+      "title": "版の切替",
+      "view": "black",
+      "coverage_item_id": "COV-03",
+      "mandatory": true,
+      "techniques": [
+        "equivalence_partitioning"
+      ],
+      "source_refs": [
+        {
+          "id": "AC-3",
+          "kind": "ac",
+          "excerpt": "同期情報が取得不能または版が不一致なら、確認時刻は不明とし、ZIPの比較結果を残す。"
+        }
+      ],
+      "rationale": "別の配布版の確認時刻を表示する"
+    },
+    {
+      "id": "OBS-SYNC-04",
+      "title": "同期の復旧",
+      "view": "black",
+      "coverage_item_id": "COV-04",
+      "mandatory": true,
+      "techniques": [
+        "state_transition"
+      ],
+      "source_refs": [
+        {
+          "id": "AC-4",
+          "kind": "ac",
+          "excerpt": "再確認が成功したら新しい確認日時を表示し、失敗の警告を消す。"
+        }
+      ],
+      "rationale": "復旧後に失敗の表示が残る"
+    },
+    {
+      "id": "OBS-SYNC-05",
+      "title": "端末内で比較",
+      "view": "black",
+      "coverage_item_id": "COV-05",
+      "mandatory": true,
+      "techniques": [
+        "equivalence_partitioning"
+      ],
+      "source_refs": [
+        {
+          "id": "AC-5",
+          "kind": "ac",
+          "excerpt": "端末内モードの更新確認は無効とし、端末内での比較に元サイトの時刻を付けない。"
+        }
+      ],
+      "rationale": "端末内モードで外部に問い合わせる"
+    }
+  ]
+}

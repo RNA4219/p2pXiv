@@ -1,0 +1,4 @@
+# 検証用の仮想環境にだけ導入する。アプリの実行環境には不要。
+rand-research-runtime @ git+https://github.com/RNA4219/RanD.git@0c45c939a9639feda9f4fb5affb95e7be2d8114a#subdirectory=research-runtime
+harness-auto-test-evidence @ git+https://github.com/RNA4219/harness-auto-test-evidence.git@92540693b2e0fc587986292211e2fb2622f51752
+bb-harness @ git+https://github.com/RNA4219/manual-bb-test-harness.git@10aa86cdee122f44df178bd4297a81366acc5bdc

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const source = name => readFileSync(new URL('../static/' + name, import.meta.url), 'utf8');
@@ -31,6 +32,55 @@ test('言語選択と全メッセージのキー・置換箇所が一致する',
   for (const file of [...scripts, 'app.js']) {
     for (const [, key] of source(file).matchAll(/\bt\('([a-zA-Z]+)'/g)) {
       assert.ok(Object.hasOwn(messages.ja, key), key);
+    }
+  }
+});
+
+test('事例集はミラーとの一致と元サイトの最終確認日時を別々に表示する', async () => {
+  function create(tag, cls = '', text = '') {
+    return {
+      tag, cls, text, children: [],
+      append(...nodes) { this.children.push(...nodes); },
+      replaceChildren() { this.children = []; },
+      setAttribute() {}, addEventListener() {},
+    };
+  }
+  const data = {current: true, commit: 'a'.repeat(40), sha256: 'b'.repeat(64),
+    unchanged: 3, added: [], removed: [], changed: []};
+  const ui = vm.createContext({
+    window: {P2PXIV_MESSAGES: Object.fromEntries(langs.map(lang => [lang, {}]))},
+    state: {info: {network: 'public'}, items: []}, create, $: () => create('dialog'),
+    t: key => messages[ui.lang][key], numeric: String, receivedZipPath: () => 'ok',
+    button: (label, cls, icon, click) => ({...create('button'), click}), paperPath: () => '/api/papers/id',
+    request: async () => data,
+  });
+  vm.runInContext(source('case-updates.js'), ui, {
+    filename: fileURLToPath(new URL('../static/case-updates.js', import.meta.url)),
+  });
+  const stamp = '2026-12-29T10:35:00+09:00';
+  for (const lang of langs) {
+    ui.lang = lang;
+    const body = create('div');
+    ui.window.renderCaseUpdates(body, {id: 'id', title: 'Human-Slop-Papers'});
+    const panel = body.children[0];
+    const check = panel.children.find(item => item.id === 'case-check');
+    const result = panel.children.at(-1);
+    for (const current of [true, false]) {
+      data.current = current;
+      for (const state of ['stale', 'ok', null, 'invalid']) {
+        data.source = state && {state, checked_at: stamp};
+        await check.click();
+        const [heading, line] = result.children;
+        const table = messages[lang];
+        assert.equal(heading.text, current ? table.caseCurrent : table.caseAvailable);
+        assert.ok(line.text.includes(table.caseSourceCheck));
+        assert.equal(result.children.some(item => item.text === table.caseSourceStale), state === 'stale');
+        if (state === 'stale' || state === 'ok') {
+          assert.equal(line.children[0].dateTime, stamp);
+          assert.equal(line.children[0].text, new Date(stamp).toLocaleString(lang,
+            {dateStyle: 'medium', timeStyle: 'long'}));
+        } else assert.equal(line.children[0], table.caseSourceUnknown);
+      }
     }
   }
 });

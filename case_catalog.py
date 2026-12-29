@@ -9,12 +9,15 @@ import stat
 import subprocess
 import threading
 import time
+from datetime import datetime
 from urllib.parse import quote
 
 BIN = Path(__file__).resolve().parent / "native" / "build" / (
     "p2pxiv-catalog.exe" if os.name == "nt" else "p2pxiv-catalog")
 PROJECT = "https://github.com/King-of-Jimoto/Human-Slop-Papers"
-MANIFEST = "/mirror-audit.science/seed/human-slop-papers/changes.json"
+_BASE = "/mirror-audit.science/seed/human-slop-papers/"
+MANIFEST = _BASE + "changes.json"
+_FETCH_ERRORS = (OSError, http.client.HTTPException, KeyError, TypeError, ValueError, RecursionError)
 _MAX = 1024 * 1024
 _slots = threading.BoundedSemaphore(2)
 
@@ -73,6 +76,38 @@ def compare_cases(node, key, other):
     return _run("diff", checked_zip(node, key), new_path=str(checked_zip(node, other)))
 
 
+def _read_json(conn, path):
+    conn.request("GET", path, headers={"User-Agent": "p2pXiv/1", "Accept": "application/json"})
+    response = conn.getresponse()
+    if response.status != 200:
+        raise ValueError
+    raw = response.read(_MAX + 1)
+    if len(raw) > _MAX:
+        raise ValueError
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError
+    return data
+
+
+def _source_status(conn, manifest):
+    # 配布版の切り替えを挟んだ場合、別の版の確認日時を結びつけない。
+    try:
+        meta = _read_json(conn, _BASE + "latest.json")
+        if (meta["repository"] != PROJECT or meta["branch"] != "main"
+                or meta["commit"] != manifest["commit"] or meta["sha256"] != manifest["sha256"]
+                or meta["state"] not in ("ok", "stale")):
+            return None
+        stamp = meta["checked_at"]
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+                            r"(?:\.[0-9]{1,6})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])", stamp):
+            return None
+        return {"state": meta["state"], "checked_at": datetime.fromisoformat(stamp).isoformat(timespec="seconds")}
+    except _FETCH_ERRORS:
+        # 確認情報だけを取得できないときも、検証済みの目録で比較できる。
+        return None
+
+
 class Updates:
     """利用者が確認したときだけ、地元LLMの固定URLから識別情報を取得する。"""
     def __init__(self):
@@ -84,20 +119,14 @@ class Updates:
     def _fetch():
         conn = http.client.HTTPSConnection("jimoto-llm.org", timeout=6)
         try:
-            conn.request("GET", MANIFEST, headers={"User-Agent": "p2pXiv/1", "Accept": "application/json"})
-            r = conn.getresponse()
-            if r.status != 200:
-                raise ValueError
-            raw = r.read(_MAX + 1)
-            if len(raw) > _MAX:
-                raise ValueError
-            data = json.loads(raw)
-            if (not isinstance(data, dict) or data.get("schema") != 1
+            data = _read_json(conn, MANIFEST)
+            if (data.get("schema") != 1
                     or not re.fullmatch("[0-9a-f]{40}", data["commit"])
                     or not re.fullmatch("[0-9a-f]{64}", data["sha256"])
                     or not isinstance(data["manifest"], dict) or not data["manifest"]
                     or not all(re.fullmatch("[0-9a-f]{8}", v) for v in data["manifest"].values())):
                 raise ValueError
+            data["source"] = _source_status(conn, data)
             return data
         finally:
             conn.close()
@@ -112,7 +141,7 @@ class Updates:
                 self.retry = time.monotonic() + 60
                 try:
                     self.latest = self._fetch()
-                except (OSError, http.client.HTTPException, KeyError, TypeError, ValueError, RecursionError):
+                except _FETCH_ERRORS:
                     raise RuntimeError("更新情報を取得できません。後でもう一度確認してください。") from None
                 self.retry = time.monotonic() + 300
             data = self.latest
@@ -120,4 +149,4 @@ class Updates:
             raise RuntimeError("更新確認の再試行を待っています。")
         diff = _run("diff", path, new_manifest=data["manifest"])
         return dict(diff, current=path.stem == data["sha256"], commit=data["commit"],
-                    sha256=data["sha256"])
+                    sha256=data["sha256"], source=data.get("source"))
