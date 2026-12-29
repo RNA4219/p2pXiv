@@ -1,0 +1,23 @@
+{
+  "id": "GUARDRAILS.md",
+  "role": "policy",
+  "summary": "利用者のデータ、秘密鍵、公開ネットワーク、共同作業に関する注意事項を示す。",
+  "public_api": [],
+  "risks": [],
+  "tests": [
+    "python -B tools/check_workflow.py"
+  ],
+  "deps_out": [
+    "RUNBOOK.md"
+  ],
+  "deps_in": [
+    "HUB.codex.md"
+  ],
+  "source_sha256": "b8bdc83939bdca07c5a082b811f516f92d6a3d011661489c56c5e4dc2e052d72",
+  "generated_at": "00001",
+  "review": {
+    "source_sha256": "b8bdc83939bdca07c5a082b811f516f92d6a3d011661489c56c5e4dc2e052d72",
+    "summary_sha256": "68d47aa929e29fe11a08719697740a52e4e29aaa7519553414311300a4dabc6a",
+    "reviewed_at": "2026-12-28T23:42:22+00:00"
+  }
+}

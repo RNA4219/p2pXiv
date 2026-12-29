@@ -1,0 +1,10 @@
+# p2pXiv で運用する検査と、GitHub 側の保護設定を区別する。
+ci:
+  required_jobs:
+    - governance-gate
+    - python-ci
+  checker_stages:
+    check_ci_gate_matrix: enforce
+    check_security_posture: enforce
+    generate_acceptance_index: enforce
+    check_branch_protection: observe

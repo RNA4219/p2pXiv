@@ -1,0 +1,22 @@
+{
+  "id": "docs/tasks/task-autosave-project-locks.md",
+  "role": "task",
+  "public_api": [],
+  "summary": "AutoSave と Merge のプロジェクトロック導入に向けた背景・ゴール・TDD・ロールバック手順を示すタスクシード。",
+  "deps_out": [
+    "HUB.codex.md",
+    "README.md",
+    "docs/AUTOSAVE-DESIGN-IMPL.md",
+    "docs/MERGE-DESIGN-IMPL.md",
+    "docs/TASKS.md"
+  ],
+  "deps_in": [
+    "docs/IMPLEMENTATION-PLAN.md"
+  ],
+  "risks": [
+    "テスト整備が遅れると段階導入が延期される"
+  ],
+  "tests": [],
+  "generated_at": "00067",
+  "source_sha256": "86db0cc28cda0da6a54829f6361e99b04d82841efce1531c4d5cb7f7087aa269"
+}

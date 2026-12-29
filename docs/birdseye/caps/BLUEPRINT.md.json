@@ -1,0 +1,23 @@
+{
+  "id": "BLUEPRINT.md",
+  "role": "design",
+  "summary": "書誌情報、資料本体、最新版の参照先の入出力を分け、識別子と配布の境界を示す。",
+  "public_api": [],
+  "risks": [],
+  "tests": [
+    "python -B tools/check_workflow.py"
+  ],
+  "deps_out": [
+    "RUNBOOK.md"
+  ],
+  "deps_in": [
+    "HUB.codex.md"
+  ],
+  "source_sha256": "62996fc23c1dcd8dd83b9dac219d7cd64ca91911ff34c3808580bc7c3db8c9d3",
+  "generated_at": "00004",
+  "review": {
+    "source_sha256": "62996fc23c1dcd8dd83b9dac219d7cd64ca91911ff34c3808580bc7c3db8c9d3",
+    "summary_sha256": "3811482fffd15a686a296825ad652eba0878874835f240f0c10204baa491fded",
+    "reviewed_at": "2026-12-29T00:18:46+00:00"
+  }
+}

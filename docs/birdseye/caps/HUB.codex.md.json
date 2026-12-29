@@ -1,0 +1,26 @@
+{
+  "id": "HUB.codex.md",
+  "role": "entry",
+  "summary": "変更箇所から実装と検証手順へ案内し、タスクと検収票をつなぐ。",
+  "public_api": [],
+  "risks": [],
+  "tests": [
+    "python -B tools/check_workflow.py"
+  ],
+  "deps_out": [
+    "BLUEPRINT.md",
+    "EVALUATION.md",
+    "GUARDRAILS.md",
+    "RUNBOOK.md"
+  ],
+  "deps_in": [
+    "AGENTS.md"
+  ],
+  "source_sha256": "8012e0b5cadfe861bfed51abcadf80a849196e70a735612d0dff5a48dd90f4fe",
+  "generated_at": "00004",
+  "review": {
+    "source_sha256": "8012e0b5cadfe861bfed51abcadf80a849196e70a735612d0dff5a48dd90f4fe",
+    "summary_sha256": "b02b90cb3fa98b07ac8c28f7a4dd3d0f5ef342af06e7ce986440574df6c2dea7",
+    "reviewed_at": "2026-12-29T00:18:46+00:00"
+  }
+}

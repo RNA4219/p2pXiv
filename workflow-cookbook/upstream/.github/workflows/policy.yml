@@ -1,0 +1,37 @@
+name: policy
+on: [pull_request]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  ci_gate_matrix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+      - name: Validate policy and workflow gate mapping
+        run: python tools/ci/check_ci_gate_matrix.py
+
+  forbidden_paths:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - name: Block changes touching forbidden paths
+        env:
+          FORBIDDEN_REGEX: '^core/schema/|^auth/|^governance/'
+          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=50 origin "$BASE_REF"
+          git diff --name-only "origin/$BASE_REF"... | grep -E "$FORBIDDEN_REGEX" && \
+            { echo "::error::Touched forbidden path by policy.yaml"; exit 1; } || true
+
+  codeowners_soft_gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: CODEOWNERS gate (soft)
+        run: echo "::warning title=CODEOWNERS::Approval pending (non-blocking)"
+        continue-on-error: true

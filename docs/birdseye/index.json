@@ -1,0 +1,86 @@
+{
+  "generated_at": "00004",
+  "nodes": {
+    "AGENTS.md": {
+      "role": "policy",
+      "caps": "docs/birdseye/caps/AGENTS.md.json",
+      "mtime": "00001"
+    },
+    "HUB.codex.md": {
+      "role": "entry",
+      "caps": "docs/birdseye/caps/HUB.codex.md.json",
+      "mtime": "00001"
+    },
+    "BLUEPRINT.md": {
+      "role": "design",
+      "caps": "docs/birdseye/caps/BLUEPRINT.md.json",
+      "mtime": "00001"
+    },
+    "GUARDRAILS.md": {
+      "role": "policy",
+      "caps": "docs/birdseye/caps/GUARDRAILS.md.json",
+      "mtime": "00001"
+    },
+    "RUNBOOK.md": {
+      "role": "runbook",
+      "caps": "docs/birdseye/caps/RUNBOOK.md.json",
+      "mtime": "00001"
+    },
+    "EVALUATION.md": {
+      "role": "acceptance",
+      "caps": "docs/birdseye/caps/EVALUATION.md.json",
+      "mtime": "00001"
+    },
+    "tools/check_workflow.py": {
+      "role": "tool",
+      "caps": "docs/birdseye/caps/tools.check_workflow.py.json",
+      "mtime": "00001"
+    }
+  },
+  "edges": [
+    [
+      "AGENTS.md",
+      "HUB.codex.md"
+    ],
+    [
+      "AGENTS.md",
+      "tools/check_workflow.py"
+    ],
+    [
+      "HUB.codex.md",
+      "BLUEPRINT.md"
+    ],
+    [
+      "HUB.codex.md",
+      "GUARDRAILS.md"
+    ],
+    [
+      "HUB.codex.md",
+      "RUNBOOK.md"
+    ],
+    [
+      "HUB.codex.md",
+      "EVALUATION.md"
+    ],
+    [
+      "BLUEPRINT.md",
+      "RUNBOOK.md"
+    ],
+    [
+      "GUARDRAILS.md",
+      "RUNBOOK.md"
+    ],
+    [
+      "RUNBOOK.md",
+      "EVALUATION.md"
+    ],
+    [
+      "RUNBOOK.md",
+      "tools/check_workflow.py"
+    ],
+    [
+      "EVALUATION.md",
+      "RUNBOOK.md"
+    ]
+  ]
+}

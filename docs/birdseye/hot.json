@@ -1,0 +1,25 @@
+{
+  "generated_at": "00004",
+  "index_snapshot": "docs/birdseye/index.json",
+  "curation_notes": "開発開始、実行、検収の順で参照する。対象外のコードと仕様を読む場合は開発案内から原文に進む。",
+  "nodes": [
+    {
+      "id": "HUB.codex.md",
+      "role": "entry",
+      "caps": "docs/birdseye/caps/HUB.codex.md.json",
+      "reason": "変更箇所から実装と検証手順へ案内し、タスクと検収票をつなぐ。"
+    },
+    {
+      "id": "RUNBOOK.md",
+      "role": "runbook",
+      "caps": "docs/birdseye/caps/RUNBOOK.md.json",
+      "reason": "変更箇所別の試験、共有資料の検査、目次と要約の更新、固定版の復旧方法を示す。"
+    },
+    {
+      "id": "EVALUATION.md",
+      "role": "acceptance",
+      "caps": "docs/birdseye/caps/EVALUATION.md.json",
+      "reason": "領域別の検収条件と試験を対応づけ、未実施範囲と結果の記録方法を定める。"
+    }
+  ]
+}

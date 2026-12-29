@@ -1,0 +1,45 @@
+name: 開発手順の検査
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  governance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.11'
+      - name: 固定版、文書、検収、索引を確認
+        run: |
+          python -B tools/check_workflow.py
+          python -B workflow-cookbook/verify.py --repo . --check-git-modes
+      - name: CI の読み取り専用検査に使う YAML パーサーを準備
+        run: |
+          python -B -m pip install --only-binary=:all: --no-deps --require-hashes -r governance/workflow-requirements.txt
+      - run: python -B tools/check_ci.py check_ci_gate_matrix
+      - run: python -B tools/check_ci.py check_security_posture
+      - run: python -B tools/check_ci.py generate_acceptance_index >> "$GITHUB_STEP_SUMMARY"
+
+  check_branch_protection:
+    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: 既定ブランチの保護またはルールセットの適用を確認
+        env:
+          PROTECTED: ${{ toJSON(github.ref_protected) }}
+        run: |
+          case "$PROTECTED" in
+            true) echo '既定ブランチへの保護またはルールセットの適用を確認しました。' ;;
+            false) echo '::warning::既定ブランチに保護またはルールセットが設定されていません。' ;;
+            *) echo '::error::ブランチ保護の状態を取得できませんでした。'; exit 1 ;;
+          esac

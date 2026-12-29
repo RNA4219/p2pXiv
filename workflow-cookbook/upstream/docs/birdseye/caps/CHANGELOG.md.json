@@ -1,0 +1,42 @@
+{
+  "id": "CHANGELOG.md",
+  "role": "history",
+  "public_api": [],
+  "summary": "v1.3.0と過去の配布版、Unreleasedの変更をTask/Acceptanceへ追跡する履歴。文脈継続、HATE/QEG接続、一括コピー、導入診断、固定依存版CIと必須skip失敗を記録する。",
+  "deps_out": [
+    "EVALUATION.md",
+    "README.md",
+    "docs/acceptance/AC-20260910-02.md",
+    "docs/acceptance/AC-20260912-03.md",
+    "docs/contracts/adoption-validation.md",
+    "docs/contracts/full-workflow-copy.md",
+    "docs/tasks/task-adoption-edge-cases-20260912.md",
+    "docs/tasks/task-workflow-evolution-20260910.md",
+    "docs/workflow-evolution.md",
+    "governance/policy.yaml"
+  ],
+  "deps_in": [
+    "GUARDRAILS.md",
+    "HUB.codex.md",
+    "README.md",
+    "TASK.codex.md",
+    "docs/IN-20250115-001.md",
+    "docs/completion-record.md"
+  ],
+  "risks": [
+    "過去の検収数値や機能試験を、現在の運用準拠・モデル性能の証明へ流用しない"
+  ],
+  "tests": [
+    "tools/ci/check_completion_trace.py",
+    "tools/ci/check_task_acceptance_bidirectional.py"
+  ],
+  "generated_at": "00074",
+  "source_sha256": "f38d772bdfbe60a867c8deaac0cc7151ea4de1a6b071df6b14e2b27b0f109247",
+  "review": {
+    "reviewed_at": "2026-09-12T18:45:15.774218+00:00",
+    "reviewed_by": "Codex",
+    "source_sha256": "f38d772bdfbe60a867c8deaac0cc7151ea4de1a6b071df6b14e2b27b0f109247",
+    "summary_sha256": "dcaa9362714e45b6d014fa601a671304b16ef7d43d8c1eaed654ac2729d0a267",
+    "scope": "v1.3.0への履歴移動、過去版保持、Task/Acceptance参照と性能測定の限界を原文に照合"
+  }
+}

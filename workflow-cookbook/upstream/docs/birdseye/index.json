@@ -1,0 +1,882 @@
+{
+  "generated_at": "00073",
+  "nodes": {
+    "README.md": {
+      "role": "overview",
+      "caps": "docs/birdseye/caps/README.md.json",
+      "mtime": "00001"
+    },
+    "HUB.codex.md": {
+      "role": "navigation",
+      "caps": "docs/birdseye/caps/HUB.codex.md.json",
+      "mtime": "00002"
+    },
+    "GUARDRAILS.md": {
+      "role": "policy",
+      "caps": "docs/birdseye/caps/GUARDRAILS.md.json",
+      "mtime": "00003"
+    },
+    "BLUEPRINT.md": {
+      "role": "requirements",
+      "caps": "docs/birdseye/caps/BLUEPRINT.md.json",
+      "mtime": "00004"
+    },
+    "RUNBOOK.md": {
+      "role": "operations",
+      "caps": "docs/birdseye/caps/RUNBOOK.md.json",
+      "mtime": "00005"
+    },
+    "EVALUATION.md": {
+      "role": "quality",
+      "caps": "docs/birdseye/caps/EVALUATION.md.json",
+      "mtime": "00006"
+    },
+    "TASK.codex.md": {
+      "role": "template",
+      "caps": "docs/birdseye/caps/TASK.codex.md.json",
+      "mtime": "00007"
+    },
+    "CHECKLISTS.md": {
+      "role": "checklist",
+      "caps": "docs/birdseye/caps/CHECKLISTS.md.json",
+      "mtime": "00008"
+    },
+    "CHANGELOG.md": {
+      "role": "history",
+      "caps": "docs/birdseye/caps/CHANGELOG.md.json",
+      "mtime": "00009"
+    },
+    "docs/IN-20250115-001.md": {
+      "role": "incident",
+      "caps": "docs/birdseye/caps/docs.IN-20250115-001.md.json",
+      "mtime": "00010"
+    },
+    "governance/policy.yaml": {
+      "role": "governance",
+      "caps": "docs/birdseye/caps/governance.policy.yaml.json",
+      "mtime": "00011"
+    },
+    "governance/prioritization.yaml": {
+      "role": "governance",
+      "caps": "docs/birdseye/caps/governance.prioritization.yaml.json",
+      "mtime": "00012"
+    },
+    "docs/birdseye/index.json": {
+      "role": "index",
+      "caps": "docs/birdseye/caps/docs.birdseye.index.json.json",
+      "mtime": "00013"
+    },
+    "docs/BIRDSEYE.md": {
+      "role": "fallback",
+      "caps": "docs/birdseye/caps/docs.BIRDSEYE.md.json",
+      "mtime": "00014"
+    },
+    "docs/birdseye/caps/": {
+      "role": "collection",
+      "caps": "docs/birdseye/caps/docs.birdseye.caps.json",
+      "mtime": "00015"
+    },
+    "tools/codemap/": {
+      "role": "tooling",
+      "caps": "docs/birdseye/caps/tools.codemap.json",
+      "mtime": "00016"
+    },
+    "tools/codemap/README.md": {
+      "role": "guide",
+      "caps": "docs/birdseye/caps/tools.codemap.README.md.json",
+      "mtime": "00017"
+    },
+    "tools/codemap/update.py": {
+      "role": "script",
+      "caps": "docs/birdseye/caps/tools.codemap.update.py.json",
+      "mtime": "00018"
+    },
+    "docs/INCIDENT_TEMPLATE.md": {
+      "role": "template",
+      "caps": "docs/birdseye/caps/docs.INCIDENT_TEMPLATE.md.json",
+      "mtime": "00019"
+    },
+    "docs/IMPLEMENTATION-PLAN.md": {
+      "role": "plan",
+      "caps": "docs/birdseye/caps/docs.IMPLEMENTATION-PLAN.md.json",
+      "mtime": "00020"
+    },
+    "docs/AUTOSAVE-DESIGN-IMPL.md": {
+      "role": "design",
+      "caps": "docs/birdseye/caps/docs.AUTOSAVE-DESIGN-IMPL.md.json",
+      "mtime": "00021"
+    },
+    "docs/MERGE-DESIGN-IMPL.md": {
+      "role": "design",
+      "caps": "docs/birdseye/caps/docs.MERGE-DESIGN-IMPL.md.json",
+      "mtime": "00022"
+    },
+    "docs/tasks/task-autosave-project-locks.md": {
+      "role": "task",
+      "caps": "docs/birdseye/caps/docs.tasks.task-autosave-project-locks.md.json",
+      "mtime": "00023"
+    },
+    "governance/repo-responsibilities.yaml": {
+      "role": "governance",
+      "caps": "docs/birdseye/caps/governance.repo-responsibilities.yaml.json",
+      "mtime": "00024"
+    },
+    "schemas/self-improvement/v1/": {
+      "role": "schema",
+      "caps": "docs/birdseye/caps/schemas.self-improvement.v1.json",
+      "mtime": "00025"
+    },
+    "docs/tasks/task-self-improvement-gate-effectiveness-20260712.md": {
+      "role": "task",
+      "caps": "docs/birdseye/caps/docs.tasks.task-self-improvement-gate-effectiveness-20260712.md.json",
+      "mtime": "00026"
+    },
+    "docs/acceptance/AC-20260712-05.md": {
+      "role": "acceptance",
+      "caps": "docs/birdseye/caps/docs.acceptance.AC-20260712-05.md.json",
+      "mtime": "00027"
+    },
+    "docs/workflow-evolution.md": {
+      "role": "guide",
+      "caps": "docs/birdseye/caps/docs.workflow-evolution.md.json",
+      "mtime": "00028"
+    },
+    "docs/contracts/workflow-benchmark.md": {
+      "role": "contract",
+      "caps": "docs/birdseye/caps/docs.contracts.workflow-benchmark.md.json",
+      "mtime": "00029"
+    },
+    "docs/contracts/progressive-context.md": {
+      "role": "contract",
+      "caps": "docs/birdseye/caps/docs.contracts.progressive-context.md.json",
+      "mtime": "00030"
+    },
+    "docs/contracts/workflow-run-observation.md": {
+      "role": "contract",
+      "caps": "docs/birdseye/caps/docs.contracts.workflow-run-observation.md.json",
+      "mtime": "00031"
+    },
+    "docs/contracts/workflow-checkpoint.md": {
+      "role": "contract",
+      "caps": "docs/birdseye/caps/docs.contracts.workflow-checkpoint.md.json",
+      "mtime": "00032"
+    },
+    "docs/contracts/hate-qeg-test-gate.md": {
+      "role": "contract",
+      "caps": "docs/birdseye/caps/docs.contracts.hate-qeg-test-gate.md.json",
+      "mtime": "00033"
+    },
+    "docs/contracts/task-context-continuity.md": {
+      "role": "contract",
+      "caps": "docs/birdseye/caps/docs.contracts.task-context-continuity.md.json",
+      "mtime": "00034"
+    },
+    "docs/contracts/source-calculations.md": {
+      "role": "contract",
+      "caps": "docs/birdseye/caps/docs.contracts.source-calculations.md.json",
+      "mtime": "00035"
+    },
+    "docs/adoption-guide.md": {
+      "role": "operations",
+      "caps": "docs/birdseye/caps/docs.adoption-guide.md.json",
+      "mtime": "00036"
+    },
+    "docs/contracts/full-workflow-copy.md": {
+      "role": "contract",
+      "caps": "docs/birdseye/caps/docs.contracts.full-workflow-copy.md.json",
+      "mtime": "00037"
+    },
+    "tools/adoption.py": {
+      "role": "runtime",
+      "caps": "docs/birdseye/caps/tools.adoption.py.json",
+      "mtime": "00038"
+    },
+    "docs/tasks/task-full-workflow-copy-20260912.md": {
+      "role": "task",
+      "caps": "docs/birdseye/caps/docs.tasks.task-full-workflow-copy-20260912.md.json",
+      "mtime": "00039"
+    },
+    "docs/acceptance/AC-20260912-01.md": {
+      "role": "acceptance",
+      "caps": "docs/birdseye/caps/docs.acceptance.AC-20260912-01.md.json",
+      "mtime": "00040"
+    },
+    "docs/contracts/adoption-validation.md": {
+      "role": "contract",
+      "caps": "docs/birdseye/caps/docs.contracts.adoption-validation.md.json",
+      "mtime": "00041"
+    },
+    "docs/tasks/task-adoption-validation-20260912.md": {
+      "role": "task",
+      "caps": "docs/birdseye/caps/docs.tasks.task-adoption-validation-20260912.md.json",
+      "mtime": "00042"
+    },
+    "docs/acceptance/AC-20260912-02.md": {
+      "role": "acceptance",
+      "caps": "docs/birdseye/caps/docs.acceptance.AC-20260912-02.md.json",
+      "mtime": "00043"
+    },
+    "tools/ci/check_adoption_tier.py": {
+      "role": "validation",
+      "caps": "docs/birdseye/caps/tools.ci.check_adoption_tier.py.json",
+      "mtime": "00044"
+    },
+    "docs/adoption-tiers.md": {
+      "role": "contract",
+      "caps": "docs/birdseye/caps/docs.adoption-tiers.md.json",
+      "mtime": "00045"
+    },
+    "tools/ci/check_downstream_onboarding.py": {
+      "role": "validation",
+      "caps": "docs/birdseye/caps/tools.ci.check_downstream_onboarding.py.json",
+      "mtime": "00046"
+    },
+    "docs/tasks/task-adoption-edge-cases-20260912.md": {
+      "role": "task",
+      "caps": "docs/birdseye/caps/docs.tasks.task-adoption-edge-cases-20260912.md.json",
+      "mtime": "00047"
+    },
+    "docs/acceptance/AC-20260912-03.md": {
+      "role": "acceptance",
+      "caps": "docs/birdseye/caps/docs.acceptance.AC-20260912-03.md.json",
+      "mtime": "00048"
+    },
+    ".github/workflows/test.yml": {
+      "role": "ci",
+      "caps": "docs/birdseye/caps/.github.workflows.test.yml.json",
+      "mtime": "00049"
+    },
+    "tests/fixtures/adoption_git_roundtrip.py": {
+      "role": "test-fixture",
+      "caps": "docs/birdseye/caps/tests.fixtures.adoption_git_roundtrip.py.json",
+      "mtime": "00050"
+    },
+    "docs/completion-record.md": {
+      "role": "history",
+      "caps": "docs/birdseye/caps/docs.completion-record.md.json",
+      "mtime": "00051"
+    }
+  },
+  "edges": [
+    [
+      "HUB.codex.md",
+      "GUARDRAILS.md"
+    ],
+    [
+      "README.md",
+      "GUARDRAILS.md"
+    ],
+    [
+      "README.md",
+      "HUB.codex.md"
+    ],
+    [
+      "README.md",
+      "BLUEPRINT.md"
+    ],
+    [
+      "README.md",
+      "RUNBOOK.md"
+    ],
+    [
+      "README.md",
+      "EVALUATION.md"
+    ],
+    [
+      "README.md",
+      "TASK.codex.md"
+    ],
+    [
+      "README.md",
+      "CHECKLISTS.md"
+    ],
+    [
+      "README.md",
+      "CHANGELOG.md"
+    ],
+    [
+      "README.md",
+      "docs/IN-20250115-001.md"
+    ],
+    [
+      "README.md",
+      "governance/policy.yaml"
+    ],
+    [
+      "README.md",
+      "docs/BIRDSEYE.md"
+    ],
+    [
+      "HUB.codex.md",
+      "BLUEPRINT.md"
+    ],
+    [
+      "HUB.codex.md",
+      "RUNBOOK.md"
+    ],
+    [
+      "HUB.codex.md",
+      "EVALUATION.md"
+    ],
+    [
+      "HUB.codex.md",
+      "TASK.codex.md"
+    ],
+    [
+      "HUB.codex.md",
+      "CHECKLISTS.md"
+    ],
+    [
+      "HUB.codex.md",
+      "CHANGELOG.md"
+    ],
+    [
+      "HUB.codex.md",
+      "docs/IN-20250115-001.md"
+    ],
+    [
+      "HUB.codex.md",
+      "governance/policy.yaml"
+    ],
+    [
+      "GUARDRAILS.md",
+      "BLUEPRINT.md"
+    ],
+    [
+      "GUARDRAILS.md",
+      "EVALUATION.md"
+    ],
+    [
+      "GUARDRAILS.md",
+      "RUNBOOK.md"
+    ],
+    [
+      "GUARDRAILS.md",
+      "TASK.codex.md"
+    ],
+    [
+      "GUARDRAILS.md",
+      "CHANGELOG.md"
+    ],
+    [
+      "GUARDRAILS.md",
+      "CHECKLISTS.md"
+    ],
+    [
+      "GUARDRAILS.md",
+      "docs/IN-20250115-001.md"
+    ],
+    [
+      "GUARDRAILS.md",
+      "README.md"
+    ],
+    [
+      "GUARDRAILS.md",
+      "docs/BIRDSEYE.md"
+    ],
+    [
+      "GUARDRAILS.md",
+      "HUB.codex.md"
+    ],
+    [
+      "GUARDRAILS.md",
+      "docs/INCIDENT_TEMPLATE.md"
+    ],
+    [
+      "GUARDRAILS.md",
+      "docs/birdseye/index.json"
+    ],
+    [
+      "docs/birdseye/index.json",
+      "GUARDRAILS.md"
+    ],
+    [
+      "GUARDRAILS.md",
+      "docs/birdseye/caps/"
+    ],
+    [
+      "docs/BIRDSEYE.md",
+      "GUARDRAILS.md"
+    ],
+    [
+      "HUB.codex.md",
+      "docs/birdseye/index.json"
+    ],
+    [
+      "docs/birdseye/index.json",
+      "HUB.codex.md"
+    ],
+    [
+      "HUB.codex.md",
+      "docs/birdseye/caps/"
+    ],
+    [
+      "README.md",
+      "docs/birdseye/index.json"
+    ],
+    [
+      "docs/birdseye/index.json",
+      "README.md"
+    ],
+    [
+      "README.md",
+      "docs/birdseye/caps/"
+    ],
+    [
+      "docs/BIRDSEYE.md",
+      "README.md"
+    ],
+    [
+      "docs/birdseye/index.json",
+      "docs/birdseye/caps/"
+    ],
+    [
+      "EVALUATION.md",
+      "governance/policy.yaml"
+    ],
+    [
+      "RUNBOOK.md",
+      "docs/IN-20250115-001.md"
+    ],
+    [
+      "EVALUATION.md",
+      "RUNBOOK.md"
+    ],
+    [
+      "EVALUATION.md",
+      "docs/IN-20250115-001.md"
+    ],
+    [
+      "TASK.codex.md",
+      "EVALUATION.md"
+    ],
+    [
+      "TASK.codex.md",
+      "CHANGELOG.md"
+    ],
+    [
+      "CHECKLISTS.md",
+      "EVALUATION.md"
+    ],
+    [
+      "CHANGELOG.md",
+      "README.md"
+    ],
+    [
+      "CHANGELOG.md",
+      "EVALUATION.md"
+    ],
+    [
+      "CHANGELOG.md",
+      "governance/policy.yaml"
+    ],
+    [
+      "docs/IN-20250115-001.md",
+      "RUNBOOK.md"
+    ],
+    [
+      "docs/IN-20250115-001.md",
+      "EVALUATION.md"
+    ],
+    [
+      "docs/IN-20250115-001.md",
+      "CHANGELOG.md"
+    ],
+    [
+      "README.md",
+      "tools/codemap/"
+    ],
+    [
+      "HUB.codex.md",
+      "tools/codemap/"
+    ],
+    [
+      "HUB.codex.md",
+      "governance/prioritization.yaml"
+    ],
+    [
+      "GUARDRAILS.md",
+      "tools/codemap/"
+    ],
+    [
+      "tools/codemap/",
+      "docs/birdseye/index.json"
+    ],
+    [
+      "docs/birdseye/index.json",
+      "tools/codemap/"
+    ],
+    [
+      "tools/codemap/",
+      "docs/birdseye/caps/"
+    ],
+    [
+      "tools/codemap/update.py",
+      "docs/birdseye/index.json"
+    ],
+    [
+      "tools/codemap/update.py",
+      "docs/birdseye/caps/"
+    ],
+    [
+      "tools/codemap/README.md",
+      "tools/codemap/update.py"
+    ],
+    [
+      "tools/codemap/README.md",
+      "docs/birdseye/index.json"
+    ],
+    [
+      "tools/codemap/README.md",
+      "docs/BIRDSEYE.md"
+    ],
+    [
+      "tools/codemap/README.md",
+      "docs/birdseye/caps/"
+    ],
+    [
+      "docs/BIRDSEYE.md",
+      "tools/codemap/README.md"
+    ],
+    [
+      "HUB.codex.md",
+      "docs/INCIDENT_TEMPLATE.md"
+    ],
+    [
+      "docs/INCIDENT_TEMPLATE.md",
+      "RUNBOOK.md"
+    ],
+    [
+      "docs/INCIDENT_TEMPLATE.md",
+      "CHECKLISTS.md"
+    ],
+    [
+      "docs/INCIDENT_TEMPLATE.md",
+      "docs/IN-20250115-001.md"
+    ],
+    [
+      "README.md",
+      "governance/prioritization.yaml"
+    ],
+    [
+      "EVALUATION.md",
+      "governance/prioritization.yaml"
+    ],
+    [
+      "TASK.codex.md",
+      "governance/prioritization.yaml"
+    ],
+    [
+      "governance/prioritization.yaml",
+      "README.md"
+    ],
+    [
+      "governance/prioritization.yaml",
+      "EVALUATION.md"
+    ],
+    [
+      "governance/prioritization.yaml",
+      "TASK.codex.md"
+    ],
+    [
+      "README.md",
+      "docs/IMPLEMENTATION-PLAN.md"
+    ],
+    [
+      "HUB.codex.md",
+      "docs/IMPLEMENTATION-PLAN.md"
+    ],
+    [
+      "docs/IMPLEMENTATION-PLAN.md",
+      "docs/tasks/task-autosave-project-locks.md"
+    ],
+    [
+      "docs/IMPLEMENTATION-PLAN.md",
+      "docs/AUTOSAVE-DESIGN-IMPL.md"
+    ],
+    [
+      "docs/IMPLEMENTATION-PLAN.md",
+      "docs/MERGE-DESIGN-IMPL.md"
+    ],
+    [
+      "docs/tasks/task-autosave-project-locks.md",
+      "docs/AUTOSAVE-DESIGN-IMPL.md"
+    ],
+    [
+      "docs/tasks/task-autosave-project-locks.md",
+      "docs/MERGE-DESIGN-IMPL.md"
+    ],
+    [
+      "docs/tasks/task-autosave-project-locks.md",
+      "docs/TASKS.md"
+    ],
+    [
+      "docs/tasks/task-autosave-project-locks.md",
+      "README.md"
+    ],
+    [
+      "docs/tasks/task-autosave-project-locks.md",
+      "HUB.codex.md"
+    ],
+    [
+      "docs/AUTOSAVE-DESIGN-IMPL.md",
+      "docs/MERGE-DESIGN-IMPL.md"
+    ],
+    [
+      "docs/AUTOSAVE-DESIGN-IMPL.md",
+      "README.md"
+    ],
+    [
+      "docs/AUTOSAVE-DESIGN-IMPL.md",
+      "HUB.codex.md"
+    ],
+    [
+      "docs/MERGE-DESIGN-IMPL.md",
+      "README.md"
+    ],
+    [
+      "docs/MERGE-DESIGN-IMPL.md",
+      "HUB.codex.md"
+    ],
+    [
+      "README.md",
+      "governance/repo-responsibilities.yaml"
+    ],
+    [
+      "governance/repo-responsibilities.yaml",
+      "schemas/self-improvement/v1/"
+    ],
+    [
+      "schemas/self-improvement/v1/",
+      "docs/tasks/task-self-improvement-gate-effectiveness-20260712.md"
+    ],
+    [
+      "docs/tasks/task-self-improvement-gate-effectiveness-20260712.md",
+      "docs/acceptance/AC-20260712-05.md"
+    ],
+    [
+      "README.md",
+      "docs/workflow-evolution.md"
+    ],
+    [
+      "CHANGELOG.md",
+      "docs/workflow-evolution.md"
+    ],
+    [
+      "CHANGELOG.md",
+      "docs/tasks/task-workflow-evolution-20260910.md"
+    ],
+    [
+      "CHANGELOG.md",
+      "docs/acceptance/AC-20260910-02.md"
+    ],
+    [
+      "docs/workflow-evolution.md",
+      "docs/contracts/workflow-benchmark.md"
+    ],
+    [
+      "docs/workflow-evolution.md",
+      "docs/contracts/progressive-context.md"
+    ],
+    [
+      "docs/workflow-evolution.md",
+      "docs/contracts/workflow-run-observation.md"
+    ],
+    [
+      "docs/workflow-evolution.md",
+      "docs/contracts/workflow-checkpoint.md"
+    ],
+    [
+      "docs/contracts/workflow-benchmark.md",
+      "docs/contracts/evaluation-identity-contract.md"
+    ],
+    [
+      "docs/workflow-evolution.md",
+      "docs/contracts/hate-qeg-test-gate.md"
+    ],
+    [
+      "docs/workflow-evolution.md",
+      "docs/contracts/task-context-continuity.md"
+    ],
+    [
+      "docs/workflow-evolution.md",
+      "docs/contracts/source-calculations.md"
+    ],
+    [
+      "README.md",
+      "docs/adoption-guide.md"
+    ],
+    [
+      "HUB.codex.md",
+      "docs/adoption-guide.md"
+    ],
+    [
+      "docs/adoption-guide.md",
+      "docs/contracts/full-workflow-copy.md"
+    ],
+    [
+      "docs/adoption-guide.md",
+      "tools/adoption.py"
+    ],
+    [
+      "docs/contracts/full-workflow-copy.md",
+      "docs/tasks/task-full-workflow-copy-20260912.md"
+    ],
+    [
+      "docs/contracts/full-workflow-copy.md",
+      "docs/acceptance/AC-20260912-01.md"
+    ],
+    [
+      "docs/tasks/task-full-workflow-copy-20260912.md",
+      "docs/contracts/full-workflow-copy.md"
+    ],
+    [
+      "docs/tasks/task-full-workflow-copy-20260912.md",
+      "docs/acceptance/AC-20260912-01.md"
+    ],
+    [
+      "docs/acceptance/AC-20260912-01.md",
+      "docs/tasks/task-full-workflow-copy-20260912.md"
+    ],
+    [
+      "docs/acceptance/AC-20260912-01.md",
+      "tools/adoption.py"
+    ],
+    [
+      "tools/adoption.py",
+      "docs/contracts/full-workflow-copy.md"
+    ],
+    [
+      "docs/contracts/full-workflow-copy.md",
+      "docs/contracts/adoption-validation.md"
+    ],
+    [
+      "docs/adoption-guide.md",
+      "docs/contracts/adoption-validation.md"
+    ],
+    [
+      "docs/adoption-tiers.md",
+      "docs/contracts/adoption-validation.md"
+    ],
+    [
+      "docs/contracts/adoption-validation.md",
+      "tools/adoption.py"
+    ],
+    [
+      "docs/contracts/adoption-validation.md",
+      "tools/ci/check_adoption_tier.py"
+    ],
+    [
+      "docs/contracts/adoption-validation.md",
+      "docs/tasks/task-adoption-validation-20260912.md"
+    ],
+    [
+      "docs/tasks/task-adoption-validation-20260912.md",
+      "docs/acceptance/AC-20260912-02.md"
+    ],
+    [
+      "docs/acceptance/AC-20260912-02.md",
+      "docs/contracts/adoption-validation.md"
+    ],
+    [
+      "CHANGELOG.md",
+      "docs/tasks/task-adoption-edge-cases-20260912.md"
+    ],
+    [
+      "CHANGELOG.md",
+      "docs/acceptance/AC-20260912-03.md"
+    ],
+    [
+      "CHANGELOG.md",
+      "docs/contracts/full-workflow-copy.md"
+    ],
+    [
+      "CHANGELOG.md",
+      "docs/contracts/adoption-validation.md"
+    ],
+    [
+      "docs/adoption-guide.md",
+      "tools/ci/check_adoption_tier.py"
+    ],
+    [
+      "docs/adoption-guide.md",
+      "tools/ci/check_downstream_onboarding.py"
+    ],
+    [
+      "docs/contracts/adoption-validation.md",
+      "tools/ci/check_downstream_onboarding.py"
+    ],
+    [
+      "docs/contracts/adoption-validation.md",
+      "docs/tasks/task-adoption-edge-cases-20260912.md"
+    ],
+    [
+      "tools/ci/check_downstream_onboarding.py",
+      "tools/ci/check_adoption_tier.py"
+    ],
+    [
+      "docs/tasks/task-adoption-edge-cases-20260912.md",
+      "docs/contracts/adoption-validation.md"
+    ],
+    [
+      "docs/tasks/task-adoption-edge-cases-20260912.md",
+      "docs/contracts/full-workflow-copy.md"
+    ],
+    [
+      "docs/tasks/task-adoption-edge-cases-20260912.md",
+      "docs/acceptance/AC-20260912-03.md"
+    ],
+    [
+      "docs/tasks/task-adoption-edge-cases-20260912.md",
+      ".github/workflows/test.yml"
+    ],
+    [
+      "docs/acceptance/AC-20260912-03.md",
+      "docs/tasks/task-adoption-edge-cases-20260912.md"
+    ],
+    [
+      "docs/acceptance/AC-20260912-03.md",
+      "docs/contracts/adoption-validation.md"
+    ],
+    [
+      "docs/acceptance/AC-20260912-03.md",
+      "docs/contracts/full-workflow-copy.md"
+    ],
+    [
+      "docs/acceptance/AC-20260912-03.md",
+      "tests/fixtures/adoption_git_roundtrip.py"
+    ],
+    [
+      ".github/workflows/test.yml",
+      "tools/adoption.py"
+    ],
+    [
+      ".github/workflows/test.yml",
+      "tools/ci/check_adoption_tier.py"
+    ],
+    [
+      ".github/workflows/test.yml",
+      "tools/ci/check_downstream_onboarding.py"
+    ],
+    [
+      ".github/workflows/test.yml",
+      "tests/fixtures/adoption_git_roundtrip.py"
+    ],
+    [
+      "tests/fixtures/adoption_git_roundtrip.py",
+      "tools/adoption.py"
+    ],
+    [
+      "docs/completion-record.md",
+      "docs/tasks/task-adoption-edge-cases-20260912.md"
+    ],
+    [
+      "docs/completion-record.md",
+      "docs/acceptance/AC-20260912-03.md"
+    ],
+    [
+      "docs/completion-record.md",
+      "CHANGELOG.md"
+    ]
+  ]
+}

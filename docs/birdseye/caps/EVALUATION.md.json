@@ -1,0 +1,24 @@
+{
+  "id": "EVALUATION.md",
+  "role": "acceptance",
+  "summary": "領域別の検収条件と試験を対応づけ、未実施範囲と結果の記録方法を定める。",
+  "public_api": [],
+  "risks": [],
+  "tests": [
+    "python -B tools/check_workflow.py"
+  ],
+  "deps_out": [
+    "RUNBOOK.md"
+  ],
+  "deps_in": [
+    "HUB.codex.md",
+    "RUNBOOK.md"
+  ],
+  "source_sha256": "f9c27ca41be85f0262a235327e2a1c9363f2c08000fc54eef6a8a3d150a2e3e2",
+  "generated_at": "00004",
+  "review": {
+    "source_sha256": "f9c27ca41be85f0262a235327e2a1c9363f2c08000fc54eef6a8a3d150a2e3e2",
+    "summary_sha256": "49c1fea430c94bc25def4a994bfebaaa95fcadc5365d303b75914308188c505f",
+    "reviewed_at": "2026-12-29T00:18:46+00:00"
+  }
+}

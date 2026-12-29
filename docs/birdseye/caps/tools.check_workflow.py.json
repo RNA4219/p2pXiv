@@ -1,0 +1,25 @@
+{
+  "id": "tools/check_workflow.py",
+  "role": "tool",
+  "summary": "固定版、文書構成と版、双方向の作業記録、索引を検査する。明示した原文だけ要約の確認記録を更新する。",
+  "public_api": [
+    "python -B tools/check_workflow.py",
+    "--review DOC [DOC ...]"
+  ],
+  "risks": [],
+  "tests": [
+    "python -B tools/check_workflow.py"
+  ],
+  "deps_out": [],
+  "deps_in": [
+    "AGENTS.md",
+    "RUNBOOK.md"
+  ],
+  "source_sha256": "e6faf21e2f84b323ff0b7b115369848e13e79fd0bcb67bbe0e1b5e1d509099dc",
+  "generated_at": "00001",
+  "review": {
+    "source_sha256": "e6faf21e2f84b323ff0b7b115369848e13e79fd0bcb67bbe0e1b5e1d509099dc",
+    "summary_sha256": "914590307708d24b7341301b6dcdd75c37e354f2688f7f90892e6536c12c6e0a",
+    "reviewed_at": "2026-12-28T23:42:22+00:00"
+  }
+}

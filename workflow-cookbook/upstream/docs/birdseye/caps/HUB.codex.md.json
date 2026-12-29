@@ -1,0 +1,45 @@
+{
+  "id": "HUB.codex.md",
+  "role": "navigation",
+  "public_api": [],
+  "summary": "必要な文書とタスクの入口を案内するハブ。ネイティブツール／外部runner／未実行を区別し、Birdseyeと検索・原文参照を選んで適用条件を確認する。",
+  "deps_out": [
+    "BLUEPRINT.md",
+    "CHANGELOG.md",
+    "CHECKLISTS.md",
+    "EVALUATION.md",
+    "GUARDRAILS.md",
+    "RUNBOOK.md",
+    "TASK.codex.md",
+    "docs/IMPLEMENTATION-PLAN.md",
+    "docs/IN-20250115-001.md",
+    "docs/INCIDENT_TEMPLATE.md",
+    "docs/adoption-guide.md",
+    "docs/birdseye/caps/",
+    "docs/birdseye/index.json",
+    "governance/policy.yaml",
+    "governance/prioritization.yaml",
+    "tools/codemap/"
+  ],
+  "deps_in": [
+    "GUARDRAILS.md",
+    "README.md",
+    "docs/AUTOSAVE-DESIGN-IMPL.md",
+    "docs/MERGE-DESIGN-IMPL.md",
+    "docs/birdseye/index.json",
+    "docs/tasks/task-autosave-project-locks.md"
+  ],
+  "risks": [
+    "索引だけで十分と判断すると未収録の原文や適用条件を見落とす"
+  ],
+  "tests": [],
+  "generated_at": "00072",
+  "source_sha256": "66b892f3fedd9cc9a1ea57d28f27145080721cf0cd3be747916ed543f6efffa9",
+  "review": {
+    "reviewed_at": "2026-09-11T20:38:15.929918+00:00",
+    "reviewed_by": "Codex",
+    "source_sha256": "66b892f3fedd9cc9a1ea57d28f27145080721cf0cd3be747916ed543f6efffa9",
+    "summary_sha256": "a4b97b2884453ae43373324d4cce83ab2972ff200568650f16e4dc0a69416c8d",
+    "scope": "本変更の本文・依存先・実装検証結果との照合"
+  }
+}

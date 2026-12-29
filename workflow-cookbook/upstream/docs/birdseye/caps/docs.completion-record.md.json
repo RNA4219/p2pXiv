@@ -1,0 +1,29 @@
+{
+  "id": "docs/completion-record.md",
+  "deps_in": [],
+  "deps_out": [
+    "CHANGELOG.md",
+    "docs/acceptance/AC-20260912-03.md",
+    "docs/tasks/task-adoption-edge-cases-20260912.md"
+  ],
+  "role": "history",
+  "summary": "完了事項の日付・短い判定とTask/Acceptance/Releaseへの正本リンクを集約する索引。パッケージ版1.3.0の技術検収、CI skip 0、配布物smoke、公開保留の境界を記録し、過去の完了証跡を保持する。",
+  "public_api": [],
+  "risks": [
+    "過去の試験・測定結果は当該Taskの範囲に限定し、新規タスクの実績として流用しない"
+  ],
+  "tests": [
+    "tools/ci/check_completion_trace.py",
+    "tools/ci/check_task_completion_propagation.py",
+    "tools/ci/check_task_acceptance_bidirectional.py"
+  ],
+  "source_sha256": "a421733f6c31cd3c7625734f21a70e8f099f590b4e48eb11a021a72a158f7ea6",
+  "generated_at": "00077",
+  "review": {
+    "reviewed_at": "2026-09-13T00:00:00+09:00",
+    "reviewed_by": "Codex",
+    "source_sha256": "a421733f6c31cd3c7625734f21a70e8f099f590b4e48eb11a021a72a158f7ea6",
+    "summary_sha256": "85d5fe4481b777ee4ec0b0fc1f3b5352ea95ad7a6a1009761449da5ea3ebe157",
+    "scope": "1.3.0の完了段落、明示task_id、CI実測、Task/Acceptance/Release/CHANGELOG参照、公開保留の境界を原文と照合"
+  }
+}

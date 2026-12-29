@@ -1,0 +1,22 @@
+{
+  "id": "AGENTS.md",
+  "role": "policy",
+  "summary": "p2pXiv の開発入口と共有資料の導入契約を案内する。アプリの試験は端末内の一時ライブラリで行う。",
+  "public_api": [],
+  "risks": [],
+  "tests": [
+    "python -B tools/check_workflow.py"
+  ],
+  "deps_out": [
+    "HUB.codex.md",
+    "tools/check_workflow.py"
+  ],
+  "deps_in": [],
+  "source_sha256": "45788e71901ab8158201940fea7bcdd9e141001d8a390e1dfa2565ab0fa6c479",
+  "generated_at": "00001",
+  "review": {
+    "source_sha256": "45788e71901ab8158201940fea7bcdd9e141001d8a390e1dfa2565ab0fa6c479",
+    "summary_sha256": "92f4e2dfaee13a406563b89378382ebf374e6bdf10f19faf11015611d61dddab",
+    "reviewed_at": "2026-12-28T23:42:22+00:00"
+  }
+}

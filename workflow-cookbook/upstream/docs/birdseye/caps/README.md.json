@@ -1,0 +1,48 @@
+{
+  "id": "README.md",
+  "role": "overview",
+  "public_api": [],
+  "summary": "導入手順と各文書・CI・CLIへの入口。評価・予算付き取得・run観測・checkpointの利用手順へ案内し、原文と適用条件を根拠にする。",
+  "deps_out": [
+    "BLUEPRINT.md",
+    "CHANGELOG.md",
+    "CHECKLISTS.md",
+    "EVALUATION.md",
+    "GUARDRAILS.md",
+    "HUB.codex.md",
+    "RUNBOOK.md",
+    "TASK.codex.md",
+    "docs/BIRDSEYE.md",
+    "docs/IMPLEMENTATION-PLAN.md",
+    "docs/IN-20250115-001.md",
+    "docs/adoption-guide.md",
+    "docs/birdseye/caps/",
+    "docs/birdseye/index.json",
+    "docs/workflow-evolution.md",
+    "governance/policy.yaml",
+    "governance/prioritization.yaml",
+    "governance/repo-responsibilities.yaml",
+    "tools/codemap/"
+  ],
+  "deps_in": [
+    "CHANGELOG.md",
+    "GUARDRAILS.md",
+    "docs/AUTOSAVE-DESIGN-IMPL.md",
+    "docs/BIRDSEYE.md",
+    "docs/MERGE-DESIGN-IMPL.md",
+    "docs/birdseye/index.json",
+    "docs/tasks/task-autosave-project-locks.md",
+    "governance/prioritization.yaml"
+  ],
+  "risks": [],
+  "tests": [],
+  "generated_at": "00074",
+  "source_sha256": "ce3993c172c361520f9e91c9fcf51807a2e87d01eed427e5ff22e9174890a8bb",
+  "review": {
+    "reviewed_at": "2026-09-12T18:45:15.774218+00:00",
+    "reviewed_by": "Codex",
+    "source_sha256": "ce3993c172c361520f9e91c9fcf51807a2e87d01eed427e5ff22e9174890a8bb",
+    "summary_sha256": "e0f63b176c48d91d51facc13e1b9df086cb79a5ebe33f4552ab808e493bc1511",
+    "scope": "1.3.0版表示、導入入口、依存先と適用条件を原文に照合"
+  }
+}

@@ -1,0 +1,36 @@
+name: p2pXiv の回帰試験
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: 固定した環境を準備
+        run: |
+          python -B -m pip install --only-binary=:all: --no-deps --require-hashes -r governance/test-requirements.txt
+          uv sync --locked --python 3.11
+      - name: 目録変換ツールのビルドと試験
+        run: |
+          cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build native/build --parallel 2
+          ctest --test-dir native/build --output-on-failure
+      - name: Python と端末内の転送試験
+        run: uv run --no-sync python -B -m pytest -q -rs tests/
+      - name: ブラウザー表示の検査
+        run: node --test tests/*.test.mjs

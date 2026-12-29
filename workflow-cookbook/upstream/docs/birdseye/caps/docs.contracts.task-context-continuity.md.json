@@ -1,0 +1,28 @@
+{
+  "id": "docs/contracts/task-context-continuity.md",
+  "role": "contract",
+  "public_api": [
+    "tools.context.taskstate.assemble",
+    "python -m tools.context.taskstate"
+  ],
+  "deps_in": [
+    "docs/workflow-evolution.md"
+  ],
+  "deps_out": [],
+  "risks": [
+    "構造的な状態保持とモデルの意味的ドリフト率は別の検証"
+  ],
+  "tests": [
+    "tests/test_task_context_continuity.py"
+  ],
+  "summary": "agent-taskstateの標準bundle全体と必読原文を保持し、目的・制約・進捗・決定・未解決事項を維持する。解決済み履歴は必要時に参照し、毎回の完全復元を要求しない。",
+  "source_sha256": "85e9469e451b90b1286e62a8ed9946948f6a6354a4126c7df001cfd3fb087944",
+  "review": {
+    "reviewed_at": "2026-09-11T20:38:15.990217+00:00",
+    "reviewed_by": "Codex",
+    "source_sha256": "85e9469e451b90b1286e62a8ed9946948f6a6354a4126c7df001cfd3fb087944",
+    "summary_sha256": "91e3bae251b26e208f49bcf7585a6a5843822935bf0b008d5056eedb9573ac0c",
+    "scope": "一括コピーの入口と履歴を必要時に参照する方針の確認"
+  },
+  "generated_at": "00070"
+}

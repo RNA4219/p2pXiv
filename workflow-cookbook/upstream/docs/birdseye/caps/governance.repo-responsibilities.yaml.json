@@ -1,0 +1,22 @@
+{
+  "id": "governance/repo-responsibilities.yaml",
+  "role": "governance",
+  "public_api": [
+    "repo-responsibilities/v1"
+  ],
+  "summary": "能力ごとに正本repoとcanonical pathを1つだけ定める詳細責務manifest。",
+  "deps_out": [
+    "schemas/self-improvement/v1/"
+  ],
+  "deps_in": [
+    "README.md"
+  ],
+  "risks": [
+    "Duplicate canonical ownership"
+  ],
+  "tests": [
+    "tests/test_repo_responsibilities.py"
+  ],
+  "generated_at": "00067",
+  "source_sha256": "00c6610bd0eeda8e4a960b6fa30ecc58c28c8fc0d1b10c0fdb7a0c236cc1324a"
+}

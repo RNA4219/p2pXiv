@@ -1,0 +1,27 @@
+{
+  "id": "RUNBOOK.md",
+  "role": "runbook",
+  "summary": "変更箇所別の試験、共有資料の検査、目次と要約の更新、CI の参照先、固定版の復旧方法を示す。",
+  "public_api": [],
+  "risks": [],
+  "tests": [
+    "python -B tools/check_workflow.py"
+  ],
+  "deps_out": [
+    "EVALUATION.md",
+    "tools/check_workflow.py"
+  ],
+  "deps_in": [
+    "BLUEPRINT.md",
+    "EVALUATION.md",
+    "GUARDRAILS.md",
+    "HUB.codex.md"
+  ],
+  "source_sha256": "ab35258841a16a2d411bdd467d9870a109309f0911376978e406a883301809eb",
+  "generated_at": "00004",
+  "review": {
+    "source_sha256": "ab35258841a16a2d411bdd467d9870a109309f0911376978e406a883301809eb",
+    "summary_sha256": "d2405e7266010a85855a2b02fb621fa920867229faf31f86b446de04924f013b",
+    "reviewed_at": "2026-12-29T00:18:46+00:00"
+  }
+}

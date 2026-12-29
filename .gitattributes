@@ -2,3 +2,5 @@
 *.pdf binary
 LICENSE -text
 docs/libtorrent-LICENSE -text -whitespace
+# 固定した原文の末尾空白を保つ。変更の有無は verify.py でバイト単位に検査する。
+workflow-cookbook/upstream/** -whitespace
