@@ -19,6 +19,7 @@ uv run --frozen --python 3.11 python -B -m pytest -q tests/test_api.py tests/tes
 uv run --frozen --python 3.11 python -B -m pytest -q tests/test_transfer.py tests/test_webseed.py
 uv run --frozen --python 3.11 python -B -m pytest -q tests/test_catalog_dht.py tests/test_catalog_store.py tests/test_catalog_acceptance.py tests/test_catalog_integration.py
 uv run --frozen --python 3.11 python -B -m pytest -q tests/test_catalog_replica.py tests/test_catalog_delta.py tests/test_catalog_trial.py tests/test_catalog_relations.py
+uv run --frozen --python 3.11 python -B -m pytest -q tests/test_dependencies.py tests/test_catalog_jobs.py
 node --test tests/web_i18n.test.mjs tests/web_catalog.test.mjs
 ```
 

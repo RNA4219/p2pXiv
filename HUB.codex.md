@@ -17,11 +17,12 @@ template_version: 1.0.0
 | 変更対象 | 読む箇所 | 重点的に確認すること |
 | --- | --- | --- |
 | 起動、保存先、認証 | `p2pxiv.py`、`cli_i18n.py` | 既定の端末内モード、既存トークン、6言語のヘルプ |
-| API と MCP | `api.py`、`mcp_adapter.py` | 同じ目録の検索、利用できる操作、読み取り専用モード |
-| ファイルと転送 | `metainfo.py`、`engine.py` | データの上限、Web Seed、確認後の受信、停止と再開 |
-| Web 画面 | `static/index.html`、`static/app.js`、`static/style.css` | 空の一覧、警告、配布範囲、表示言語 |
+| API と MCP | `api.py`、`mcp_adapter.py`、`paper_commands.py` | 同じ目録の検索、利用できる操作、読み取り専用モード |
+| ファイルと転送 | `metainfo.py`、`engine.py`、`archive_checks.py` | データの上限、Web Seed、確認後の受信、停止と再開 |
+| Web 画面 | [画面の変更箇所](docs/ARCHITECTURE.md#画面の変更箇所)、`static/index.html`、`static/style.css` | 空の一覧、警告、配布範囲、表示言語 |
 | 分散目録 | [分散目録タスク](docs/tasks/TASK.distributed-catalog-12-29-2026.md) | 発行者の識別、同期失敗時の扱い、端末内検索 |
 | 目録の継続配布 | [複製と試験](docs/tasks/TASK.catalog-field-trial-12-29-2026.md) | 初期候補、署名の維持、差分転送、発行停止後の新規取得、論文間の関係 |
+| 依存関係と責務の分離 | [構造整理の記録](docs/tasks/TASK.refactor-12-29-2026.md) | 目録の互換性、再試行と配布の寿命、画面の読込順、循環依存 |
 | 開発手順の保守 | [導入タスク](docs/tasks/TASK.workflow-cookbook-12-29-2026.md) | 固定版、文書構成、索引と検収記録 |
 
 ## 作業の進め方
