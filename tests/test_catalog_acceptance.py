@@ -138,7 +138,12 @@ def test_failed_update_preserves_previous_and_retries(tmp_path, network, failure
         assert len(network.lookups) == 2
         network.version(2, "訂正版")
         network.advance(app, 60)
-        wait_until(lambda: app.status()["subscriptions"][0]["seq"] == 2)
+        # DB への反映とジョブの成功通知は別々に行われる。
+        def updated():
+            sub = app.status()["subscriptions"][0]
+            return sub["seq"] == 2 and sub["state"] == "ready"
+
+        wait_until(updated)
         assert not app.status()["subscriptions"][0]["error"]
         assert app.search("訂正版")["total"] == 1
 

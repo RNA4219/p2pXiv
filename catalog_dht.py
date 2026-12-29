@@ -266,14 +266,23 @@ class DHTClient:
         deadline = time.monotonic() + _LOOKUP_TIMEOUT
         args = {b"target": target}
         queue = {contact.addr: contact.node for contact in self._cache}
-        if len(queue) < _K:
-            routers = [(addr, None, args) for addr in self._bootstrap()]
-            for _, reply in self._query(sock, b"find_node", routers, deadline):
-                for addr, node in _nodes(reply.get(b"nodes", b"")):
-                    queue.setdefault(addr, node)
+        routers = [(addr, None, args) for addr in self._bootstrap()] if len(queue) < _K else []
+        rounds = 0
         seen = set()
         contacts = []
-        while queue and len(seen) < _MAX_GET and time.monotonic() < deadline:
+        while len(seen) < _MAX_GET and time.monotonic() < deadline:
+            # 初期ルーターが紹介した少数のノードがすべて無応答のときだけ再照会する。
+            # 期限・照会数・照会済み IP は最初の探索と共通。
+            if routers and rounds < 2 and not contacts and (not rounds or not queue):
+                rounds += 1
+                for _, reply in self._query(sock, b"find_node", routers, deadline):
+                    for addr, node in _nodes(reply.get(b"nodes", b"")):
+                        if addr[0] not in seen:
+                            queue.setdefault(addr, node)
+                if not queue:
+                    continue
+            if not queue:
+                break
             closest = sorted(queue, key=lambda addr: distance(queue[addr]))
             if len(contacts) >= _K and distance(queue[closest[0]]) >= distance(contacts[_K-1].node):
                 break

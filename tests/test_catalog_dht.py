@@ -122,6 +122,33 @@ def test_router_with_version_appended_only_during_bootstrap():
         assert dht._reply(bad, b"tx", None, bootstrap=True) is None
 
 
+@pytest.mark.parametrize("second_alive", [False, True])
+def test_unresponsive_bootstrap_contacts_only_reseed_once(monkeypatch, second_alive):
+    client = dht.DHTClient(public=True)
+    monkeypatch.setattr(client, "_bootstrap", lambda: [("127.0.0.1", 24000)])
+    monkeypatch.setattr(dht, "_routable", lambda addr: addr[0].startswith("127."))
+    calls, deadlines = [], set()
+
+    def query(sock, method, requests, deadline):
+        calls.append(method)
+        deadlines.add(deadline)
+        [(addr, node, args)] = requests
+        if method == b"find_node":
+            ip = "127.0.0." + str(calls.count(method) + 1)
+            yield addr, {b"nodes": token_bytes(20) + socket.inet_aton(ip) + b"\x12\x34"}
+        elif second_alive and addr[0] == "127.0.0.3":
+            yield addr, {b"id": node}
+
+    monkeypatch.setattr(client, "_query", query)
+    if second_alive:
+        assert client.fetch(token_bytes(32).hex()) is None
+        assert len(client._cache) == 1
+    else:
+        with pytest.raises(OSError, match="応答"):
+            client.fetch(token_bytes(32).hex())
+    assert calls == [b"find_node", b"get"] * 2 and len(deadlines) == 1
+
+
 @pytest.fixture
 def local_dht(monkeypatch):
     """BEP 5 compact node、get トークン、署名付き put を端末内で往復させる。"""
